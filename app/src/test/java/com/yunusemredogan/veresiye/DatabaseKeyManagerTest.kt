@@ -40,7 +40,7 @@ class DatabaseKeyManagerTest {
     }
 
     @Test
-    fun `clean first setup writes key atomically and returns same key on next open`() {
+    fun `clean first setup writes key atomically, marks completion, and returns same key on next open`() {
         val keyDir = tempFolder.newFolder("keys")
         val fixedKey = ByteArray(32) { (it + 1).toByte() }
         var dbExists = false
@@ -52,14 +52,21 @@ class DatabaseKeyManagerTest {
             randomBytesProvider = { fixedKey.copyOf() },
         )
 
+        assertFalse(manager.isSetupCompleted())
+
         val first = manager.getOrCreateDatabaseKey()
         assertTrue(first is DatabaseKeyResult.Success)
         assertArrayEquals(fixedKey, (first as DatabaseKeyResult.Success).keyBytes)
         assertTrue(File(keyDir, DatabaseKeyManager.DEFAULT_KEY_FILE_NAME).exists())
         assertFalse(File(keyDir, "${DatabaseKeyManager.DEFAULT_KEY_FILE_NAME}.tmp").exists())
+        assertFalse("Veritabanı doğrulanmadan kurulum tamamlandı işaretlenmemelidir", manager.isSetupCompleted())
 
-        // Veritabanı artık oluşturuldu; sonraki açılışta aynı anahtar dönmeli.
+        // Veritabanı artık oluşturuldu ve doğrulandı.
         dbExists = true
+        assertTrue(manager.markSetupCompleted())
+        assertTrue(manager.isSetupCompleted())
+        assertTrue(File(keyDir, DatabaseKeyManager.DEFAULT_SETUP_MARKER_FILE_NAME).exists())
+
         val second = manager.getOrCreateDatabaseKey()
         assertTrue(second is DatabaseKeyResult.Success)
         assertArrayEquals(fixedKey, (second as DatabaseKeyResult.Success).keyBytes)
@@ -87,7 +94,7 @@ class DatabaseKeyManagerTest {
     }
 
     @Test
-    fun `interrupted setup after key written before db creation reuses existing key`() {
+    fun `interrupted first setup after key written before setup completed continues with same key`() {
         val keyDir = tempFolder.newFolder("keys_partial")
         val firstKey = ByteArray(32) { (it + 11).toByte() }
         val secondGeneratedKey = ByteArray(32) { (it + 99).toByte() }
@@ -95,7 +102,7 @@ class DatabaseKeyManagerTest {
 
         val manager = DatabaseKeyManager(
             keyDirectory = keyDir,
-            databaseFilesExist = { false }, // DB oluşmadan kesildi
+            databaseFilesExist = { false }, // DB oluşmadan ve kurulum tamamlanmadan kesildi
             cipher = FakeXorCipher(),
             randomBytesProvider = {
                 callCount++
@@ -106,12 +113,65 @@ class DatabaseKeyManagerTest {
         val first = manager.getOrCreateDatabaseKey()
         assertTrue(first is DatabaseKeyResult.Success)
         assertArrayEquals(firstKey, (first as DatabaseKeyResult.Success).keyBytes)
+        assertFalse(manager.isSetupCompleted())
 
-        // Uygulama DB dosyası henüz oluşmadan yeniden açıldığında yeni anahtar üretmemeli.
+        // Uygulama DB dosyası henüz oluşmadan yeniden açıldığında aynı anahtarla devam etmeli.
         val resumed = manager.getOrCreateDatabaseKey()
         assertTrue(resumed is DatabaseKeyResult.Success)
         assertArrayEquals(firstKey, (resumed as DatabaseKeyResult.Success).keyBytes)
         assertEquals(1, callCount)
+    }
+
+    @Test
+    fun `missing database after completed setup returns ERR_DB_MISSING and does not recreate`() {
+        val keyDir = tempFolder.newFolder("keys_db_missing")
+        val fixedKey = ByteArray(32) { (it + 3).toByte() }
+        var dbExists = false
+        var randomCalls = 0
+
+        val manager = DatabaseKeyManager(
+            keyDirectory = keyDir,
+            databaseFilesExist = { dbExists },
+            cipher = FakeXorCipher(),
+            randomBytesProvider = {
+                randomCalls++
+                fixedKey.copyOf()
+            },
+        )
+
+        // 1. Kurulumu tamamla
+        assertTrue(manager.getOrCreateDatabaseKey() is DatabaseKeyResult.Success)
+        dbExists = true
+        assertTrue(manager.markSetupCompleted())
+
+        // 2. Kurulum tamamlandıktan sonra veritabanı dosyası kaybolur
+        dbExists = false
+        val result = manager.getOrCreateDatabaseKey()
+        assertEquals(DatabaseKeyResult.Failure(DatabaseErrorCode.ERR_DB_MISSING), result)
+        assertEquals("Yeni anahtar üretilmemelidir", 1, randomCalls)
+        assertTrue("Mevcut anahtar dosyası korunmalıdır", File(keyDir, DatabaseKeyManager.DEFAULT_KEY_FILE_NAME).exists())
+        assertTrue("Kurulum işareti korunmalıdır", manager.isSetupCompleted())
+    }
+
+    @Test
+    fun `missing database and missing key after completed setup still returns ERR_DB_MISSING`() {
+        val keyDir = tempFolder.newFolder("keys_db_and_key_missing")
+        var randomCalled = false
+        File(keyDir, DatabaseKeyManager.DEFAULT_SETUP_MARKER_FILE_NAME).writeBytes(byteArrayOf(1))
+
+        val manager = DatabaseKeyManager(
+            keyDirectory = keyDir,
+            databaseFilesExist = { false },
+            cipher = FakeXorCipher(),
+            randomBytesProvider = {
+                randomCalled = true
+                ByteArray(32) { 1 }
+            },
+        )
+
+        val result = manager.getOrCreateDatabaseKey()
+        assertEquals(DatabaseKeyResult.Failure(DatabaseErrorCode.ERR_DB_MISSING), result)
+        assertFalse("Kurulum işareti varken boş kurulum başlatılmamalıdır", randomCalled)
     }
 
     @Test

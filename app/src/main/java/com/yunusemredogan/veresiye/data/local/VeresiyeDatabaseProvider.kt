@@ -71,9 +71,12 @@ object VeresiyeDatabaseProvider {
             passphraseBytes = keyBytes,
         )
 
-        if (result is DatabaseOpenResult.Opened && databaseName == VeresiyeDatabase.DATABASE_NAME) {
-            cachedDatabase = result.database
-            cachedCipherVersion = result.cipherVersion
+        if (result is DatabaseOpenResult.Opened) {
+            resolvedKeyManager.markSetupCompleted()
+            if (databaseName == VeresiyeDatabase.DATABASE_NAME) {
+                cachedDatabase = result.database
+                cachedCipherVersion = result.cipherVersion
+            }
         }
         return result
     }

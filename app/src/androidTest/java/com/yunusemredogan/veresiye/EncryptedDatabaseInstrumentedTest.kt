@@ -222,6 +222,7 @@ class EncryptedDatabaseInstrumentedTest {
 
         // 8. Veritabanı dosyası varken anahtar dosyası silinirse yeni anahtar üretilmez, ERR_KEY_MISSING döner
         val keyFile = File(testKeyDir, DatabaseKeyManager.DEFAULT_KEY_FILE_NAME)
+        val savedKeyBackup = keyFile.readBytes()
         assertTrue(keyFile.delete())
 
         val missingKeyOpen = VeresiyeDatabaseProvider.openEncryptedDatabase(
@@ -232,5 +233,28 @@ class EncryptedDatabaseInstrumentedTest {
         assertEquals(DatabaseOpenResult.Failed(DatabaseErrorCode.ERR_KEY_MISSING), missingKeyOpen)
         assertFalse("Yeni anahtar üretilmemelidir", keyFile.exists())
         assertTrue("Mevcut veritabanı dosyası silinmemelidir", dbFile.exists())
+
+        // 9. Kurulum tamamlandıktan sonra veritabanı dosyası kaybolursa boş DB oluşturulmaz, ERR_DB_MISSING döner
+        keyFile.writeBytes(savedKeyBackup)
+        assertTrue(keyManager.isSetupCompleted())
+        context.deleteDatabase(testDbName)
+        listOf(
+            dbFile,
+            File("${dbFile.path}-wal"),
+            File("${dbFile.path}-shm"),
+            File("${dbFile.path}-journal"),
+        ).forEach { it.delete() }
+        assertFalse(VeresiyeDatabaseProvider.hasAnyDatabaseFiles(context, testDbName))
+
+        val missingDbOpen = VeresiyeDatabaseProvider.openEncryptedDatabase(
+            context = context,
+            databaseName = testDbName,
+            keyManager = keyManager,
+        )
+        assertEquals(DatabaseOpenResult.Failed(DatabaseErrorCode.ERR_DB_MISSING), missingDbOpen)
+        assertFalse(
+            "Kurulum sonrası kaybolan veritabanının yerine sessizce boş veritabanı oluşturulmamalıdır",
+            VeresiyeDatabaseProvider.hasAnyDatabaseFiles(context, testDbName),
+        )
     }
 }

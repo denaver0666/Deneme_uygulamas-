@@ -82,6 +82,7 @@ sealed interface CorrectionResult {
 }
 
 enum class DatabaseErrorCode {
+    ERR_DB_MISSING,
     ERR_KEY_MISSING,
     ERR_KEY_CORRUPT,
     ERR_KEY_DECRYPT,

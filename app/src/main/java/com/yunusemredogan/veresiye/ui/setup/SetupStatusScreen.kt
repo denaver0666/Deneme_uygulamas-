@@ -149,6 +149,7 @@ private fun DatabaseErrorContent(
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
     val reasonRes = when (errorCode) {
+        DatabaseErrorCode.ERR_DB_MISSING -> R.string.db_error_reason_db_missing
         DatabaseErrorCode.ERR_KEY_MISSING -> R.string.db_error_reason_key_missing
         DatabaseErrorCode.ERR_KEY_CORRUPT -> R.string.db_error_reason_key_corrupt
         DatabaseErrorCode.ERR_KEY_DECRYPT -> R.string.db_error_reason_key_decrypt

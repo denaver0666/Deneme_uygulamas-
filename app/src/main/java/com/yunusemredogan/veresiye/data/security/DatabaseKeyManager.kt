@@ -111,11 +111,15 @@ class AndroidKeystoreAesGcmCipher(
 }
 
 /**
- * Veritabanı anahtarının güvenli yaşam döngüsünü yönetir:
- * 1. Veritabanı dosyası (veya -wal/-shm/-journal) varken anahtar dosyası yoksa ASLA yeni anahtar üretmez.
- * 2. İlk kurulumda anahtar önce .tmp dosyasına yazılıp diske sync edilir, sonra atomik taşınır.
- * 3. Anahtar yazıldıktan hemen sonra veritabanı oluşmadan kurulum kesilirse aynı geçerli anahtarla devam edilir.
- * 4. Anahtar bozuksa veya çözülemiyorsa hiçbir dosya silinmez; hata kodu döndürülür.
+ * Veritabanı anahtarının ve kurulum tamamlandı işaretinin güvenli yaşam döngüsünü yönetir:
+ * 1. Kurulum tamamlandıktan sonra veritabanı dosyası kaybolursa ASLA sessizce boş veritabanı
+ *    oluşturmaz; ERR_DB_MISSING hatası döndürür.
+ * 2. Veritabanı dosyası (veya -wal/-shm/-journal) varken anahtar dosyası yoksa ASLA yeni anahtar
+ *    üretmez; ERR_KEY_MISSING hatası döndürür.
+ * 3. İlk kurulumda anahtar önce .tmp dosyasına yazılıp diske sync edilir, sonra atomik taşınır.
+ * 4. Kurulum tamamlandı işareti henüz yazılmadan (yarım ilk kurulumda) uygulama kapanırsa
+ *    mevcut geçerli anahtarla ilk kurulum güvenle tamamlanır.
+ * 5. Anahtar bozuksa veya çözülemiyorsa hiçbir dosya silinmez; hata kodu döndürülür.
  */
 class DatabaseKeyManager(
     private val keyDirectory: File,
@@ -125,28 +129,81 @@ class DatabaseKeyManager(
         ByteArray(size).also { SecureRandom().nextBytes(it) }
     },
     private val keyFileName: String = DEFAULT_KEY_FILE_NAME,
+    private val setupMarkerFileName: String = DEFAULT_SETUP_MARKER_FILE_NAME,
 ) {
     private val lock = Any()
     private val keyFile: File get() = File(keyDirectory, keyFileName)
     private val tempKeyFile: File get() = File(keyDirectory, "$keyFileName.tmp")
+    private val setupMarkerFile: File get() = File(keyDirectory, setupMarkerFileName)
+    private val tempSetupMarkerFile: File get() = File(keyDirectory, "$setupMarkerFileName.tmp")
+
+    fun isSetupCompleted(): Boolean = synchronized(lock) {
+        setupMarkerFile.exists()
+    }
 
     fun getOrCreateDatabaseKey(): DatabaseKeyResult = synchronized(lock) {
+        val dbExists = databaseFilesExist()
+
+        // Kritik kural: Kurulum daha önce tamamlandıysa ve veritabanı dosyası kaybolduysa
+        // sessizce boş veritabanı oluşturulmasını engelle!
+        if (setupMarkerFile.exists() && !dbExists) {
+            return DatabaseKeyResult.Failure(DatabaseErrorCode.ERR_DB_MISSING)
+        }
+
         if (keyFile.exists()) {
+            // Normal açılış (dbExists == true) veya yarım kalmış ilk kurulum
+            // (keyFile yazıldı, setupMarkerFile henüz yok, dbExists == false).
             return readExistingKey()
         }
 
         // Kritik kural: Veritabanı dosyası varken anahtar yoksa yeni anahtar üretme, hata göster!
-        if (databaseFilesExist()) {
+        if (dbExists) {
             return DatabaseKeyResult.Failure(DatabaseErrorCode.ERR_KEY_MISSING)
         }
 
-        // Temiz ilk kurulum (veritabanı da asıl anahtar dosyası da yok).
-        // Önceki yarıda kalmış bir geçici dosya varsa yalnızca .tmp dosyasını temizle.
+        // Temiz ilk kurulum (veritabanı da asıl anahtar dosyası da kurulum işareti de yok).
+        // Önceki yarıda kalmış geçici dosyalar varsa yalnızca .tmp artıklarını temizle.
         if (tempKeyFile.exists()) {
             tempKeyFile.delete()
         }
+        if (tempSetupMarkerFile.exists()) {
+            tempSetupMarkerFile.delete()
+        }
 
         return createAndPersistNewKey()
+    }
+
+    /**
+     * Şifreli veritabanı başarıyla açılıp doğrulandıktan sonra çağrılır.
+     * Kurulum tamamlandı işaretini atomik olarak diske yazar.
+     */
+    fun markSetupCompleted(): Boolean = synchronized(lock) {
+        if (setupMarkerFile.exists()) {
+            if (tempSetupMarkerFile.exists()) {
+                tempSetupMarkerFile.delete()
+            }
+            return true
+        }
+
+        return try {
+            if (!keyDirectory.exists() && !keyDirectory.mkdirs()) {
+                return false
+            }
+            FileOutputStream(tempSetupMarkerFile).use { fos ->
+                fos.write(SETUP_MARKER_CONTENT)
+                fos.flush()
+                fos.fd.sync()
+            }
+            if (!tempSetupMarkerFile.renameTo(setupMarkerFile)) {
+                tempSetupMarkerFile.delete()
+                false
+            } else {
+                true
+            }
+        } catch (_: IOException) {
+            tempSetupMarkerFile.delete()
+            false
+        }
     }
 
     private fun readExistingKey(): DatabaseKeyResult {
@@ -227,5 +284,7 @@ class DatabaseKeyManager(
     companion object {
         const val KEY_SIZE_BYTES = 32
         const val DEFAULT_KEY_FILE_NAME = "veresiye_db_key_v1.enc"
+        const val DEFAULT_SETUP_MARKER_FILE_NAME = "veresiye_db_setup_completed_v1.flag"
+        private val SETUP_MARKER_CONTENT = byteArrayOf(1)
     }
 }

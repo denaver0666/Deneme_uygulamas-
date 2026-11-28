@@ -21,11 +21,8 @@ jobs:
       - name: Gradle wrapper izni ver
         run: chmod +x gradlew
 
-      - name: Debug imza anahtarını hazırla (gerekiyorsa)
-        run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
+      - name: Deneme imza anahtari
+        run: keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
 
       - name: Birim testlerini çalıştır
         run: ./gradlew :app:testDebugUnitTest
@@ -54,11 +51,8 @@ jobs:
       - name: Gradle wrapper izni ver
         run: chmod +x gradlew
 
-      - name: Debug imza anahtarını hazırla (gerekiyorsa)
-        run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
+      - name: Deneme imza anahtari
+        run: keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
 
       - name: KVM donanım hızlandırma izni ver
         run: |
