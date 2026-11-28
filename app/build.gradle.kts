@@ -66,10 +66,14 @@ android {
   }
 }
 
-// 1. Aşama: Yalnızca yerel çalışan temel UI ve çekirdek bağımlılıklar aktiftir.
-// Firebase, ağ (Retrofit/OkHttp), reklam, analiz ve yapay zekâ kütüphaneleri eklenmemiştir.
-// Room + SQLCipher 2. aşamada, Navigation / DataStore / Biometric / WorkManager ilgili aşamalarda
-// eklenip gerçek derleme ile doğrulanacaktır.
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
+  arg("room.incremental", "true")
+  arg("room.generateKotlin", "true")
+}
+
+// 2. Aşama: Yerel UI + Room + SQLCipher + SQLite bağımlılıkları aktiftir.
+// Firebase, ağ (Retrofit/OkHttp), reklam, analiz ve yapay zekâ kütüphaneleri yoktur.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
@@ -86,12 +90,16 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
 
-  // 2. Aşama ve sonrası için hazır tutulan yerel kütüphaneler (henüz aktif değil):
+  // 2. Aşama: Şifreli yerel veritabanı (Room + SQLCipher + SQLite)
+  implementation(libs.androidx.room.ktx)
+  implementation(libs.androidx.room.runtime)
+  implementation(libs.sqlcipher.android)
+  implementation(libs.androidx.sqlite.ktx)
+  "ksp"(libs.androidx.room.compiler)
+
+  // Sonraki aşamalar için hazır tutulan yerel kütüphaneler (henüz aktif değil):
   // implementation(libs.androidx.datastore.preferences)
   // implementation(libs.androidx.navigation.compose)
-  // implementation(libs.androidx.room.ktx)
-  // implementation(libs.androidx.room.runtime)
-  // "ksp"(libs.androidx.room.compiler)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
@@ -104,6 +112,7 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  androidTestImplementation(libs.kotlinx.coroutines.test)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
 }

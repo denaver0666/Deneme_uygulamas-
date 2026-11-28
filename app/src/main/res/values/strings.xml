@@ -1,38 +1,41 @@
 <resources>
     <string name="app_name">Veresiye Defteri</string>
 
-    <!-- 1. Aşama Kurulum Doğrulama Ekranı -->
-    <string name="stage_one_badge">1. Aşama • Proje Kurulumu</string>
-    <string name="stage_one_subtitle">Küçük esnaf için internetsiz borç-alacak defteri</string>
-    <string name="stage_one_app_id_label">Uygulama Kimliği</string>
-    <string name="stage_one_version_label">Sürüm</string>
+    <!-- Durum Ekranı (1–2. Aşamalar) -->
+    <string name="stage_two_badge">2. Aşama • Şifreli Veritabanı</string>
+    <string name="stage_subtitle">Küçük esnaf için internetsiz borç-alacak defteri</string>
+    <string name="stage_app_id_label">Uygulama Kimliği</string>
+    <string name="stage_version_label">Sürüm</string>
 
-    <string name="stage_one_completed_section_title">1. Aşamada Tamamlananlar</string>
-    <string name="stage_one_completed_badge">Tamamlandı</string>
+    <string name="stage_loading_title">Şifreli veritabanı açılıyor…</string>
+    <string name="stage_loading_desc">Anahtar doğrulanıyor ve yerel defter bağlantısı kontrol ediliyor.</string>
 
-    <string name="stage_one_check_app_id_title">Özel Uygulama Kimliği</string>
-    <string name="stage_one_check_app_id_desc">Uygulama kimliği com.yunusemredogan.veresiye olarak ayarlandı.</string>
+    <string name="stage_completed_section_title">Tamamlanan Aşamalar</string>
+    <string name="stage_completed_badge">Tamamlandı</string>
 
-    <string name="stage_one_check_offline_title">İnternet İzni Kaldırıldı</string>
-    <string name="stage_one_check_offline_desc">Uygulama tamamen çevrimdışı çalışır. Firebase, analiz aracı, reklam ve ağ kütüphaneleri yoktur.</string>
+    <string name="stage_check_app_id_title">Özel Uygulama Kimliği</string>
+    <string name="stage_check_app_id_desc">Uygulama kimliği ve paket adı com.yunusemredogan.veresiye olarak ayarlandı.</string>
 
-    <string name="stage_one_check_backup_title">Otomatik Bulut Yedekleme Kapalı</string>
-    <string name="stage_one_check_backup_desc">Android sisteminin otomatik bulut yedeklemesi ve cihaz aktarımı devre dışı bırakıldı.</string>
+    <string name="stage_check_offline_title">İnternet İzni Kaldırıldı</string>
+    <string name="stage_check_offline_desc">Uygulama tamamen çevrimdışı çalışır. Firebase, analiz aracı, reklam ve ağ kütüphaneleri yoktur.</string>
 
-    <string name="stage_one_check_theme_title">Büyük Yazılı Türkçe Arayüz</string>
-    <string name="stage_one_check_theme_desc">Yüksek kontrastlı renkler, açık/koyu tema desteği ve kolay okunan büyük yazı tipografisi kuruldu.</string>
+    <string name="stage_check_backup_title">Otomatik Bulut Yedekleme Kapalı</string>
+    <string name="stage_check_backup_desc">Android sisteminin otomatik bulut yedeklemesi ve cihaz aktarımı devre dışı bırakıldı.</string>
 
-    <string name="stage_one_check_min_sdk_title">Geniş Cihaz Desteği</string>
-    <string name="stage_one_check_min_sdk_desc">Android 7.0 (minSdk 24) ve üzeri eski/yeni telefonlarla uyumlu olarak korundu.</string>
+    <string name="stage_check_theme_title">Büyük Yazılı Türkçe Arayüz</string>
+    <string name="stage_check_theme_desc">Yüksek kontrastlı renkler, açık/koyu tema desteği ve kolay okunan büyük yazı tipografisi kuruldu.</string>
 
-    <string name="stage_one_pending_section_title">Henüz Eklenmeyenler (Sonraki Aşamalar)</string>
-    <string name="stage_one_pending_badge">Henüz Eklenmedi</string>
+    <string name="stage_check_min_sdk_title">Geniş Cihaz Desteği</string>
+    <string name="stage_check_min_sdk_desc">Android 7.0 (minSdk 24) ve üzeri eski/yeni telefonlarla uyumlu olarak korundu.</string>
 
-    <string name="stage_two_pending_title">2. Aşama: Şifreli Veritabanı</string>
-    <string name="stage_two_pending_desc">Room + SQLCipher + Android Keystore kurulumu bir sonraki aşamada eklenecek.</string>
+    <string name="stage_check_encrypted_db_title">Şifreli Veritabanı Aktif</string>
+    <string name="stage_check_encrypted_db_desc">Room + SQLCipher (%1$s) ve Android Keystore korumasındaki rastgele anahtar doğrulandı. Kalıcı silme yok; tüm yazmalar transaction içindedir.</string>
+
+    <string name="stage_pending_section_title">Henüz Eklenmeyenler (Sonraki Aşamalar)</string>
+    <string name="stage_pending_badge">Henüz Eklenmedi</string>
 
     <string name="stage_three_pending_title">3. Aşama: Müşteri ve Hareket Defteri</string>
-    <string name="stage_three_pending_desc">Müşteri listesi, borç/tahsilat girişi, bakiye hesabı ve arama bu aşamada eklenecek.</string>
+    <string name="stage_three_pending_desc">Müşteri listesi, borç/tahsilat girişi, bakiye hesabı ve arama bir sonraki aşamada eklenecek.</string>
 
     <string name="stage_four_pending_title">4. Aşama: Kilit ve Vade Bildirimleri</string>
     <string name="stage_four_pending_desc">PIN/parmak izi kilidi ve gizlilik odaklı yerel bildirimler bu aşamada eklenecek.</string>
@@ -40,7 +43,21 @@
     <string name="stage_five_pending_title">5–6. Aşamalar: Şifreli Yedek ve CSV</string>
     <string name="stage_five_pending_desc">Parolalı şifreli yedekleme, geri yükleme ve CSV içe/dışa aktarma bu aşamalarda eklenecek.</string>
 
+    <!-- Veritabanı / Anahtar Açılış Hatası (Sıfırlama Yapılmaz) -->
+    <string name="db_error_title">Veritabanı Açılamadı</string>
+    <string name="db_error_data_safe_notice">Kayıtlarınız güvenlik nedeniyle silinmedi ve sıfırlanmadı.</string>
+    <string name="db_error_do_not_delete_warning">Lütfen uygulamayı silmeyin ve telefon ayarlarından uygulama verilerini temizlemeyin.</string>
+    <string name="db_error_code_label">Hata Kodu: %1$s</string>
+    <string name="db_error_reason_key_missing">Veritabanı dosyası mevcut ancak şifreleme anahtarı bulunamadı. Yeni anahtar üretilmedi.</string>
+    <string name="db_error_reason_key_corrupt">Şifreleme anahtar dosyası okunamadı veya bozulmuş görünüyor.</string>
+    <string name="db_error_reason_key_decrypt">Android Keystore ile şifreleme anahtarı çözülemedi.</string>
+    <string name="db_error_reason_keystore">Cihazın güvenli anahtar deposuna (Android Keystore) erişilemedi.</string>
+    <string name="db_error_reason_sqlcipher">Şifreleme motoru (SQLCipher) yüklenemedi.</string>
+    <string name="db_error_reason_db_open">Şifreli veritabanı bağlantısı açılamadı.</string>
+    <string name="db_error_retry_button">Tekrar Dene</string>
+
     <string name="cd_status_completed">Tamamlandı simgesi</string>
     <string name="cd_status_pending">Bekliyor simgesi</string>
     <string name="cd_app_ledger_icon">Veresiye Defteri simgesi</string>
+    <string name="cd_db_error_icon">Veritabanı hata simgesi</string>
 </resources>

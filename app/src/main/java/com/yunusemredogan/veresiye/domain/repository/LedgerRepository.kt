@@ -1,0 +1,84 @@
+package com.yunusemredogan.veresiye.domain.repository
+
+import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
+import com.yunusemredogan.veresiye.domain.model.CorrectionResult
+import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
+import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
+import com.yunusemredogan.veresiye.domain.model.LedgerEntry
+import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Veri erişim arayüzü.
+ * İlk sürümde tamamen yerel şifreli Room veritabanıyla çalışır; ileride ekranlara dokunmadan
+ * isteğe bağlı kimlik doğrulamalı HTTPS sunucu katmanı bu arayüzün arkasına eklenebilir.
+ * Kalıcı silme (delete) yöntemi kasıtlı olarak yoktur.
+ */
+interface LedgerRepository {
+    fun observeCustomersWithBalance(includeArchived: Boolean = false): Flow<List<CustomerWithBalance>>
+    fun observeCustomer(customerId: Long): Flow<Customer?>
+    fun observeCustomerEntries(customerId: Long): Flow<List<LedgerEntry>>
+    fun observeActiveTotalReceivableKurus(): Flow<Long>
+
+    suspend fun getCustomerBalanceKurus(customerId: Long): Long
+
+    suspend fun addCustomer(
+        name: String,
+        phone: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): CustomerMutationResult
+
+    suspend fun updateCustomer(
+        customerId: Long,
+        name: String,
+        phone: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): CustomerMutationResult
+
+    suspend fun archiveCustomer(
+        customerId: Long,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): ArchiveCustomerResult
+
+    suspend fun unarchiveCustomer(
+        customerId: Long,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): UnarchiveCustomerResult
+
+    suspend fun addDebt(
+        customerId: Long,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        dueDateMillis: Long? = null,
+        note: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): EntryMutationResult
+
+    suspend fun addPayment(
+        customerId: Long,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        note: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): EntryMutationResult
+
+    suspend fun reverseEntry(
+        entryId: Long,
+        reasonNote: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): EntryMutationResult
+
+    suspend fun correctEntry(
+        originalEntryId: Long,
+        newEntryType: LedgerEntryType,
+        newAmountKurus: Long,
+        newEntryDateMillis: Long,
+        newDueDateMillis: Long? = null,
+        newNote: String? = null,
+        reversalNote: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): CorrectionResult
+}

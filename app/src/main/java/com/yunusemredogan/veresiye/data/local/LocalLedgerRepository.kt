@@ -1,0 +1,354 @@
+package com.yunusemredogan.veresiye.data.local
+
+import android.database.sqlite.SQLiteConstraintException
+import androidx.room.withTransaction
+import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
+import com.yunusemredogan.veresiye.domain.model.CorrectionResult
+import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
+import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
+import com.yunusemredogan.veresiye.domain.model.LedgerEntry
+import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
+import com.yunusemredogan.veresiye.domain.model.ValidationReason
+import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/**
+ * Şifreli yerel Room veritabanı üzerinde çalışan LedgerRepository uygulaması.
+ * Tüm yazma işlemleri Room withTransaction içinde atomik olarak yürütülür.
+ * Kalıcı silme işlemi yoktur.
+ */
+class LocalLedgerRepository(
+    private val database: VeresiyeDatabase,
+) : LedgerRepository {
+
+    private val customerDao: CustomerDao = database.customerDao()
+    private val ledgerEntryDao: LedgerEntryDao = database.ledgerEntryDao()
+
+    override fun observeCustomersWithBalance(includeArchived: Boolean): Flow<List<CustomerWithBalance>> {
+        return customerDao.observeCustomersWithBalance(includeArchived).map { rows ->
+            rows.map { it.toDomain() }
+        }
+    }
+
+    override fun observeCustomer(customerId: Long): Flow<Customer?> {
+        return customerDao.observeCustomerById(customerId).map { it?.toDomain() }
+    }
+
+    override fun observeCustomerEntries(customerId: Long): Flow<List<LedgerEntry>> {
+        return ledgerEntryDao.observeEntriesForCustomer(customerId).map { rows ->
+            rows.map { it.toDomain() }
+        }
+    }
+
+    override fun observeActiveTotalReceivableKurus(): Flow<Long> {
+        return customerDao.observeActiveTotalReceivableKurus()
+    }
+
+    override suspend fun getCustomerBalanceKurus(customerId: Long): Long {
+        return ledgerEntryDao.getCustomerBalanceKurus(customerId)
+    }
+
+    override suspend fun addCustomer(
+        name: String,
+        phone: String?,
+        nowMillis: Long,
+    ): CustomerMutationResult {
+        val cleanName = BalanceCalculator.normalizeCustomerName(name)
+            ?: return CustomerMutationResult.ValidationError(ValidationReason.CUSTOMER_NAME_BLANK)
+        val cleanPhone = BalanceCalculator.normalizePhone(phone)
+
+        val newId = database.withTransaction {
+            customerDao.insertCustomer(
+                CustomerEntity(
+                    name = cleanName,
+                    phone = cleanPhone,
+                    isArchived = false,
+                    createdAtMillis = nowMillis,
+                    updatedAtMillis = nowMillis,
+                ),
+            )
+        }
+        return CustomerMutationResult.Success(newId)
+    }
+
+    override suspend fun updateCustomer(
+        customerId: Long,
+        name: String,
+        phone: String?,
+        nowMillis: Long,
+    ): CustomerMutationResult {
+        val cleanName = BalanceCalculator.normalizeCustomerName(name)
+            ?: return CustomerMutationResult.ValidationError(ValidationReason.CUSTOMER_NAME_BLANK)
+        val cleanPhone = BalanceCalculator.normalizePhone(phone)
+
+        return database.withTransaction {
+            val existing = customerDao.getCustomerById(customerId)
+                ?: return@withTransaction CustomerMutationResult.CustomerNotFound
+            customerDao.updateCustomerDetails(
+                customerId = existing.id,
+                name = cleanName,
+                phone = cleanPhone,
+                updatedAtMillis = nowMillis,
+            )
+            CustomerMutationResult.Success(existing.id)
+        }
+    }
+
+    override suspend fun archiveCustomer(
+        customerId: Long,
+        nowMillis: Long,
+    ): ArchiveCustomerResult {
+        return database.withTransaction {
+            val customer = customerDao.getCustomerById(customerId)
+                ?: return@withTransaction ArchiveCustomerResult.CustomerNotFound
+
+            if (customer.isArchived) {
+                return@withTransaction ArchiveCustomerResult.AlreadyArchived
+            }
+
+            // Bakiyesi sıfır olmayan müşteri arşivlenemez; alacak toplamdan sessizce kaybolamaz.
+            val currentBalance = ledgerEntryDao.getCustomerBalanceKurus(customerId)
+            if (!BalanceCalculator.canArchiveCustomer(currentBalance)) {
+                return@withTransaction ArchiveCustomerResult.NonZeroBalance(currentBalance)
+            }
+
+            customerDao.setArchived(
+                customerId = customerId,
+                isArchived = true,
+                updatedAtMillis = nowMillis,
+            )
+            ArchiveCustomerResult.Archived
+        }
+    }
+
+    override suspend fun unarchiveCustomer(
+        customerId: Long,
+        nowMillis: Long,
+    ): UnarchiveCustomerResult {
+        return database.withTransaction {
+            val customer = customerDao.getCustomerById(customerId)
+                ?: return@withTransaction UnarchiveCustomerResult.CustomerNotFound
+
+            if (!customer.isArchived) {
+                return@withTransaction UnarchiveCustomerResult.AlreadyActive
+            }
+
+            customerDao.setArchived(
+                customerId = customerId,
+                isArchived = false,
+                updatedAtMillis = nowMillis,
+            )
+            UnarchiveCustomerResult.Unarchived
+        }
+    }
+
+    override suspend fun addDebt(
+        customerId: Long,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        dueDateMillis: Long?,
+        note: String?,
+        nowMillis: Long,
+    ): EntryMutationResult {
+        return addPrimaryEntry(
+            customerId = customerId,
+            entryType = LedgerEntryType.DEBT,
+            amountKurus = amountKurus,
+            entryDateMillis = entryDateMillis,
+            dueDateMillis = dueDateMillis,
+            note = note,
+            nowMillis = nowMillis,
+        )
+    }
+
+    override suspend fun addPayment(
+        customerId: Long,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        note: String?,
+        nowMillis: Long,
+    ): EntryMutationResult {
+        return addPrimaryEntry(
+            customerId = customerId,
+            entryType = LedgerEntryType.PAYMENT,
+            amountKurus = amountKurus,
+            entryDateMillis = entryDateMillis,
+            dueDateMillis = null,
+            note = note,
+            nowMillis = nowMillis,
+        )
+    }
+
+    private suspend fun addPrimaryEntry(
+        customerId: Long,
+        entryType: LedgerEntryType,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        dueDateMillis: Long?,
+        note: String?,
+        nowMillis: Long,
+    ): EntryMutationResult {
+        if (!BalanceCalculator.isPositiveAmountKurus(amountKurus)) {
+            return EntryMutationResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
+        }
+
+        val signedAmount = BalanceCalculator.computeSignedAmountKurus(entryType, amountKurus)
+        val cleanNote = BalanceCalculator.normalizeNote(note)
+
+        return database.withTransaction {
+            val customer = customerDao.getCustomerById(customerId)
+                ?: return@withTransaction EntryMutationResult.CustomerNotFound
+            if (customer.isArchived) {
+                return@withTransaction EntryMutationResult.CustomerArchived
+            }
+
+            val insertedId = ledgerEntryDao.insertEntry(
+                LedgerEntryEntity(
+                    customerId = customerId,
+                    entryType = entryType,
+                    signedAmountKurus = signedAmount,
+                    entryDateMillis = entryDateMillis,
+                    dueDateMillis = dueDateMillis,
+                    note = cleanNote,
+                    reversesEntryId = null,
+                    createdAtMillis = nowMillis,
+                ),
+            )
+            EntryMutationResult.Success(insertedId)
+        }
+    }
+
+    override suspend fun reverseEntry(
+        entryId: Long,
+        reasonNote: String?,
+        nowMillis: Long,
+    ): EntryMutationResult {
+        val cleanReason = BalanceCalculator.normalizeNote(reasonNote)
+
+        return try {
+            database.withTransaction {
+                val original = ledgerEntryDao.getEntryById(entryId)
+                    ?: return@withTransaction EntryMutationResult.EntryNotFound
+
+                val customer = customerDao.getCustomerById(original.customerId)
+                    ?: return@withTransaction EntryMutationResult.CustomerNotFound
+                if (customer.isArchived) {
+                    return@withTransaction EntryMutationResult.CustomerArchived
+                }
+
+                // İptal kaydı (REVERSAL) tekrar iptal edilemez.
+                if (original.entryType == LedgerEntryType.REVERSAL) {
+                    return@withTransaction EntryMutationResult.CannotReverseReversal
+                }
+
+                // Aynı kayıt ikinci kez iptal edilemez (hem uygulama hem DB UNIQUE indeksi korur).
+                if (ledgerEntryDao.existsReversalFor(original.id)) {
+                    return@withTransaction EntryMutationResult.AlreadyReversed
+                }
+
+                val reversalAmount = BalanceCalculator.computeReversalAmountKurus(
+                    original.signedAmountKurus,
+                )
+
+                val reversalId = ledgerEntryDao.insertEntry(
+                    LedgerEntryEntity(
+                        customerId = original.customerId,
+                        entryType = LedgerEntryType.REVERSAL,
+                        signedAmountKurus = reversalAmount,
+                        entryDateMillis = nowMillis,
+                        dueDateMillis = null,
+                        note = cleanReason,
+                        reversesEntryId = original.id,
+                        createdAtMillis = nowMillis,
+                    ),
+                )
+                EntryMutationResult.Success(reversalId)
+            }
+        } catch (_: SQLiteConstraintException) {
+            EntryMutationResult.AlreadyReversed
+        }
+    }
+
+    override suspend fun correctEntry(
+        originalEntryId: Long,
+        newEntryType: LedgerEntryType,
+        newAmountKurus: Long,
+        newEntryDateMillis: Long,
+        newDueDateMillis: Long?,
+        newNote: String?,
+        reversalNote: String?,
+        nowMillis: Long,
+    ): CorrectionResult {
+        if (newEntryType == LedgerEntryType.REVERSAL) {
+            return CorrectionResult.ValidationError(ValidationReason.INVALID_CORRECTION_TYPE)
+        }
+        if (!BalanceCalculator.isPositiveAmountKurus(newAmountKurus)) {
+            return CorrectionResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
+        }
+
+        val cleanReversalNote = BalanceCalculator.normalizeNote(reversalNote)
+        val cleanNewNote = BalanceCalculator.normalizeNote(newNote)
+        val newSignedAmount = BalanceCalculator.computeSignedAmountKurus(newEntryType, newAmountKurus)
+
+        return try {
+            database.withTransaction {
+                val original = ledgerEntryDao.getEntryById(originalEntryId)
+                    ?: return@withTransaction CorrectionResult.EntryNotFound
+
+                val customer = customerDao.getCustomerById(original.customerId)
+                    ?: return@withTransaction CorrectionResult.CustomerNotFound
+                if (customer.isArchived) {
+                    return@withTransaction CorrectionResult.CustomerArchived
+                }
+
+                if (original.entryType == LedgerEntryType.REVERSAL) {
+                    return@withTransaction CorrectionResult.CannotReverseReversal
+                }
+
+                if (ledgerEntryDao.existsReversalFor(original.id)) {
+                    return@withTransaction CorrectionResult.AlreadyReversed
+                }
+
+                val reversalId = ledgerEntryDao.insertEntry(
+                    LedgerEntryEntity(
+                        customerId = original.customerId,
+                        entryType = LedgerEntryType.REVERSAL,
+                        signedAmountKurus = BalanceCalculator.computeReversalAmountKurus(
+                            original.signedAmountKurus,
+                        ),
+                        entryDateMillis = nowMillis,
+                        dueDateMillis = null,
+                        note = cleanReversalNote,
+                        reversesEntryId = original.id,
+                        createdAtMillis = nowMillis,
+                    ),
+                )
+
+                val newEntryId = ledgerEntryDao.insertEntry(
+                    LedgerEntryEntity(
+                        customerId = original.customerId,
+                        entryType = newEntryType,
+                        signedAmountKurus = newSignedAmount,
+                        entryDateMillis = newEntryDateMillis,
+                        dueDateMillis = if (newEntryType == LedgerEntryType.DEBT) newDueDateMillis else null,
+                        note = cleanNewNote,
+                        reversesEntryId = null,
+                        createdAtMillis = nowMillis,
+                    ),
+                )
+
+                CorrectionResult.Success(
+                    reversalEntryId = reversalId,
+                    newEntryId = newEntryId,
+                )
+            }
+        } catch (_: SQLiteConstraintException) {
+            CorrectionResult.AlreadyReversed
+        }
+    }
+}
