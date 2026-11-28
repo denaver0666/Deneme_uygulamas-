@@ -12,11 +12,25 @@ jobs:
           java-version: '21'
       - name: Deneme imza anahtari
         run: keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
-      - name: APK derle
-        run: bash gradlew assembleDebug
+      - name: Kalici imzayi hazirla
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/veresiye.jks"
+          keytool -list -keystore "$RUNNER_TEMP/veresiye.jks" -storepass:env STORE_PASSWORD -alias upload
+      - name: Imzali APK derle
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/veresiye.jks
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: bash gradlew assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: veresiye-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
       - name: Testler
         run: bash gradlew testDebugUnitTest
+      - name: Imza dosyasini sil
+        if: always()
+        run: rm -f "$RUNNER_TEMP/veresiye.jks"
