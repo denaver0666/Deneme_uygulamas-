@@ -1,4 +1,4 @@
-package com.example.ui.theme
+package com.yunusemredogan.veresiye.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color

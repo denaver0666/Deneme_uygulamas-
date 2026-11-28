@@ -1,4 +1,4 @@
-package com.example.ui.setup
+package com.yunusemredogan.veresiye.ui.setup
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -48,10 +48,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
-import com.example.R
-import com.example.ui.theme.VeresiyeDefteriTheme
-import com.example.ui.theme.VeresiyeTheme
+import com.yunusemredogan.veresiye.BuildConfig
+import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.ui.theme.VeresiyeDefteriTheme
+import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 private data class SetupCheckItem(
     val id: String,

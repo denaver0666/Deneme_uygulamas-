@@ -1,4 +1,4 @@
-package com.example
+package com.yunusemredogan.veresiye
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
