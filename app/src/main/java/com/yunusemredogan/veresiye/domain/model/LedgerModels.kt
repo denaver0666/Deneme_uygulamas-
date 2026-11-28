@@ -36,6 +36,8 @@ enum class ValidationReason {
     CUSTOMER_NAME_BLANK,
     AMOUNT_MUST_BE_POSITIVE,
     INVALID_CORRECTION_TYPE,
+    ENTRY_DATE_IN_FUTURE,
+    DUE_DATE_BEFORE_ENTRY_DATE,
 }
 
 sealed interface CustomerMutationResult {

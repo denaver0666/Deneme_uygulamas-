@@ -97,9 +97,11 @@ dependencies {
   implementation(libs.androidx.sqlite.ktx)
   "ksp"(libs.androidx.room.compiler)
 
+  // 3. Aşama: Ekranlar arası gezinme
+  implementation(libs.androidx.navigation.compose)
+
   // Sonraki aşamalar için hazır tutulan yerel kütüphaneler (henüz aktif değil):
   // implementation(libs.androidx.datastore.preferences)
-  // implementation(libs.androidx.navigation.compose)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

@@ -3,6 +3,9 @@ package com.yunusemredogan.veresiye.data.local
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.DateValidationError
+import com.yunusemredogan.veresiye.domain.logic.DateValidationResult
+import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
 import com.yunusemredogan.veresiye.domain.model.Customer
@@ -197,6 +200,27 @@ class LocalLedgerRepository(
             return EntryMutationResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
         }
 
+        val todayUtcMidnight = LedgerDateUtil.todayUtcMidnightMillis(nowMillis)
+        val effectiveDueDate = if (entryType == LedgerEntryType.DEBT) dueDateMillis else null
+        when (
+            val dateCheck = LedgerDateUtil.validateEntryAndDueDate(
+                entryDateUtcMidnight = entryDateMillis,
+                dueDateUtcMidnight = effectiveDueDate,
+                todayUtcMidnight = todayUtcMidnight,
+            )
+        ) {
+            DateValidationResult.Valid -> Unit
+            is DateValidationResult.Invalid -> {
+                val reason = when (dateCheck.error) {
+                    DateValidationError.ENTRY_DATE_IN_FUTURE -> ValidationReason.ENTRY_DATE_IN_FUTURE
+                    DateValidationError.DUE_DATE_BEFORE_ENTRY_DATE -> ValidationReason.DUE_DATE_BEFORE_ENTRY_DATE
+                }
+                return EntryMutationResult.ValidationError(reason)
+            }
+        }
+
+        val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(entryDateMillis)
+        val normalizedDueDate = effectiveDueDate?.let { LedgerDateUtil.normalizePickerUtcMillis(it) }
         val signedAmount = BalanceCalculator.computeSignedAmountKurus(entryType, amountKurus)
         val cleanNote = BalanceCalculator.normalizeNote(note)
 
@@ -212,8 +236,8 @@ class LocalLedgerRepository(
                     customerId = customerId,
                     entryType = entryType,
                     signedAmountKurus = signedAmount,
-                    entryDateMillis = entryDateMillis,
-                    dueDateMillis = dueDateMillis,
+                    entryDateMillis = normalizedEntryDate,
+                    dueDateMillis = normalizedDueDate,
                     note = cleanNote,
                     reversesEntryId = null,
                     createdAtMillis = nowMillis,
@@ -255,12 +279,13 @@ class LocalLedgerRepository(
                     original.signedAmountKurus,
                 )
 
+                val reversalDateUtc = LedgerDateUtil.todayUtcMidnightMillis(nowMillis)
                 val reversalId = ledgerEntryDao.insertEntry(
                     LedgerEntryEntity(
                         customerId = original.customerId,
                         entryType = LedgerEntryType.REVERSAL,
                         signedAmountKurus = reversalAmount,
-                        entryDateMillis = nowMillis,
+                        entryDateMillis = reversalDateUtc,
                         dueDateMillis = null,
                         note = cleanReason,
                         reversesEntryId = original.id,
@@ -291,6 +316,27 @@ class LocalLedgerRepository(
             return CorrectionResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
         }
 
+        val todayUtcMidnight = LedgerDateUtil.todayUtcMidnightMillis(nowMillis)
+        val effectiveNewDueDate = if (newEntryType == LedgerEntryType.DEBT) newDueDateMillis else null
+        when (
+            val dateCheck = LedgerDateUtil.validateEntryAndDueDate(
+                entryDateUtcMidnight = newEntryDateMillis,
+                dueDateUtcMidnight = effectiveNewDueDate,
+                todayUtcMidnight = todayUtcMidnight,
+            )
+        ) {
+            DateValidationResult.Valid -> Unit
+            is DateValidationResult.Invalid -> {
+                val reason = when (dateCheck.error) {
+                    DateValidationError.ENTRY_DATE_IN_FUTURE -> ValidationReason.ENTRY_DATE_IN_FUTURE
+                    DateValidationError.DUE_DATE_BEFORE_ENTRY_DATE -> ValidationReason.DUE_DATE_BEFORE_ENTRY_DATE
+                }
+                return CorrectionResult.ValidationError(reason)
+            }
+        }
+
+        val normalizedNewEntryDate = LedgerDateUtil.normalizePickerUtcMillis(newEntryDateMillis)
+        val normalizedNewDueDate = effectiveNewDueDate?.let { LedgerDateUtil.normalizePickerUtcMillis(it) }
         val cleanReversalNote = BalanceCalculator.normalizeNote(reversalNote)
         val cleanNewNote = BalanceCalculator.normalizeNote(newNote)
         val newSignedAmount = BalanceCalculator.computeSignedAmountKurus(newEntryType, newAmountKurus)
@@ -321,7 +367,7 @@ class LocalLedgerRepository(
                         signedAmountKurus = BalanceCalculator.computeReversalAmountKurus(
                             original.signedAmountKurus,
                         ),
-                        entryDateMillis = nowMillis,
+                        entryDateMillis = todayUtcMidnight,
                         dueDateMillis = null,
                         note = cleanReversalNote,
                         reversesEntryId = original.id,
@@ -334,8 +380,8 @@ class LocalLedgerRepository(
                         customerId = original.customerId,
                         entryType = newEntryType,
                         signedAmountKurus = newSignedAmount,
-                        entryDateMillis = newEntryDateMillis,
-                        dueDateMillis = if (newEntryType == LedgerEntryType.DEBT) newDueDateMillis else null,
+                        entryDateMillis = normalizedNewEntryDate,
+                        dueDateMillis = normalizedNewDueDate,
                         note = cleanNewNote,
                         reversesEntryId = null,
                         createdAtMillis = nowMillis,

@@ -1,47 +1,9 @@
 <resources>
     <string name="app_name">Veresiye Defteri</string>
 
-    <!-- Durum Ekranı (1–2. Aşamalar) -->
-    <string name="stage_two_badge">2. Aşama • Şifreli Veritabanı</string>
-    <string name="stage_subtitle">Küçük esnaf için internetsiz borç-alacak defteri</string>
-    <string name="stage_app_id_label">Uygulama Kimliği</string>
-    <string name="stage_version_label">Sürüm</string>
-
+    <!-- Açılış Yükleme Ekranı -->
     <string name="stage_loading_title">Şifreli veritabanı açılıyor…</string>
     <string name="stage_loading_desc">Anahtar doğrulanıyor ve yerel defter bağlantısı kontrol ediliyor.</string>
-
-    <string name="stage_completed_section_title">Tamamlanan Aşamalar</string>
-    <string name="stage_completed_badge">Tamamlandı</string>
-
-    <string name="stage_check_app_id_title">Özel Uygulama Kimliği</string>
-    <string name="stage_check_app_id_desc">Uygulama kimliği ve paket adı com.yunusemredogan.veresiye olarak ayarlandı.</string>
-
-    <string name="stage_check_offline_title">İnternet İzni Kaldırıldı</string>
-    <string name="stage_check_offline_desc">Uygulama tamamen çevrimdışı çalışır. Firebase, analiz aracı, reklam ve ağ kütüphaneleri yoktur.</string>
-
-    <string name="stage_check_backup_title">Otomatik Bulut Yedekleme Kapalı</string>
-    <string name="stage_check_backup_desc">Android sisteminin otomatik bulut yedeklemesi ve cihaz aktarımı devre dışı bırakıldı.</string>
-
-    <string name="stage_check_theme_title">Büyük Yazılı Türkçe Arayüz</string>
-    <string name="stage_check_theme_desc">Yüksek kontrastlı renkler, açık/koyu tema desteği ve kolay okunan büyük yazı tipografisi kuruldu.</string>
-
-    <string name="stage_check_min_sdk_title">Geniş Cihaz Desteği</string>
-    <string name="stage_check_min_sdk_desc">Android 7.0 (minSdk 24) ve üzeri eski/yeni telefonlarla uyumlu olarak korundu.</string>
-
-    <string name="stage_check_encrypted_db_title">Şifreli Veritabanı Aktif</string>
-    <string name="stage_check_encrypted_db_desc">Room + SQLCipher (%1$s) ve Android Keystore korumasındaki rastgele anahtar doğrulandı. Kalıcı silme yok; tüm yazmalar transaction içindedir.</string>
-
-    <string name="stage_pending_section_title">Henüz Eklenmeyenler (Sonraki Aşamalar)</string>
-    <string name="stage_pending_badge">Henüz Eklenmedi</string>
-
-    <string name="stage_three_pending_title">3. Aşama: Müşteri ve Hareket Defteri</string>
-    <string name="stage_three_pending_desc">Müşteri listesi, borç/tahsilat girişi, bakiye hesabı ve arama bir sonraki aşamada eklenecek.</string>
-
-    <string name="stage_four_pending_title">4. Aşama: Kilit ve Vade Bildirimleri</string>
-    <string name="stage_four_pending_desc">PIN/parmak izi kilidi ve gizlilik odaklı yerel bildirimler bu aşamada eklenecek.</string>
-
-    <string name="stage_five_pending_title">5–6. Aşamalar: Şifreli Yedek ve CSV</string>
-    <string name="stage_five_pending_desc">Parolalı şifreli yedekleme, geri yükleme ve CSV içe/dışa aktarma bu aşamalarda eklenecek.</string>
 
     <!-- Veritabanı / Anahtar Açılış Hatası (Sıfırlama Yapılmaz) -->
     <string name="db_error_title">Veritabanı Açılamadı</string>
@@ -57,8 +19,139 @@
     <string name="db_error_reason_db_open">Şifreli veritabanı bağlantısı açılamadı.</string>
     <string name="db_error_retry_button">Tekrar Dene</string>
 
-    <string name="cd_status_completed">Tamamlandı simgesi</string>
-    <string name="cd_status_pending">Bekliyor simgesi</string>
-    <string name="cd_app_ledger_icon">Veresiye Defteri simgesi</string>
+    <!-- Ana Ekran (Müşteri Listesi) -->
+    <string name="total_receivable_label">Toplam Alacak</string>
+    <string name="total_receivable_active_summary">%1$d aktif müşteri • %2$d borçlu</string>
+    <string name="search_customers_placeholder">Ad veya telefon ile ara…</string>
+    <string name="filter_active_customers">Aktif (%1$d)</string>
+    <string name="filter_archived_customers">Arşivli (%1$d)</string>
+    <string name="action_add_customer">Yeni Müşteri</string>
+    <string name="empty_active_customers_title">Henüz müşteri eklenmedi</string>
+    <string name="empty_active_customers_desc">İlk müşterinizi eklemek için aşağıdaki \"Yeni Müşteri\" butonuna dokunun. Tüm kayıtlar yalnızca bu telefonda şifreli tutulur.</string>
+    <string name="empty_archived_customers_title">Arşivlenmiş müşteri yok</string>
+    <string name="empty_archived_customers_desc">Hesabı sıfırlanıp arşivlenen müşteriler burada görünür.</string>
+    <string name="empty_search_results_title">Eşleşen müşteri bulunamadı</string>
+    <string name="empty_search_results_desc">Arama metnini kontrol edin veya aramayı temizleyin.</string>
+    <string name="customer_phone_not_set">Telefon eklenmedi</string>
+    <string name="balance_label_debt">Borcu Var</string>
+    <string name="balance_label_settled">Hesap Denk</string>
+    <string name="balance_label_credit">Alacaklı (Fazla Ödeme)</string>
+    <string name="badge_archived">Arşivli</string>
+
+    <!-- Müşteri Ekle / Düzenle Formu -->
+    <string name="dialog_add_customer_title">Yeni Müşteri Ekle</string>
+    <string name="dialog_edit_customer_title">Müşteri Bilgilerini Düzenle</string>
+    <string name="field_customer_name_label">Ad Soyad *</string>
+    <string name="field_customer_name_placeholder">Örn. Ahmet Yılmaz</string>
+    <string name="field_customer_phone_label">Telefon (İsteğe Bağlı)</string>
+    <string name="field_customer_phone_placeholder">Örn. 0532 123 45 67</string>
+    <string name="error_customer_name_blank">Lütfen müşteri adını yazın.</string>
+
+    <!-- Müşteri Detay Ekranı -->
+    <string name="customer_not_found_title">Müşteri bulunamadı</string>
+    <string name="customer_not_found_desc">Bu müşteri kaydı açılamadı. Listeye dönebilirsiniz.</string>
+    <string name="action_back_to_list">Listeye Dön</string>
+    <string name="customer_balance_card_label">Güncel Bakiye</string>
+    <string name="customer_balance_debt_hint">Müşterinin size borcu</string>
+    <string name="customer_balance_settled_hint">Borç ve tahsilatlar eşit</string>
+    <string name="customer_balance_credit_hint">Müşterinin fazla ödemesi</string>
+    <string name="action_add_debt">Borç Ekle</string>
+    <string name="action_add_payment">Tahsilat Ekle</string>
+    <string name="action_edit_customer">Düzenle</string>
+    <string name="action_archive_customer">Arşivle</string>
+    <string name="action_unarchive_customer">Arşivden Çıkar</string>
+    <string name="archived_customer_banner_title">Bu müşteri arşivli</string>
+    <string name="archived_customer_banner_desc">Arşivli müşteriye yeni borç, tahsilat veya düzeltme eklenemez. İşlem yapmak için önce arşivden çıkarın.</string>
+    <string name="ledger_history_section_title">Hesap Hareketleri (%1$d)</string>
+    <string name="ledger_history_empty_title">Henüz hesap hareketi yok</string>
+    <string name="ledger_history_empty_desc">Yukarıdaki butonlardan ilk borç veya tahsilat kaydını ekleyebilirsiniz.</string>
+
+    <!-- Hareket Kartları -->
+    <string name="entry_type_debt">Borç</string>
+    <string name="entry_type_payment">Tahsilat</string>
+    <string name="entry_type_reversal">İptal Kaydı</string>
+    <string name="entry_badge_reversed">İptal Edildi</string>
+    <string name="entry_date_prefix">Tarih: %1$s</string>
+    <string name="entry_due_date_prefix">Vade: %1$s</string>
+    <string name="entry_reverses_ref">#%1$d numaralı kaydın iptali</string>
+    <string name="entry_action_reverse">İptal Et</string>
+    <string name="entry_action_correct">Düzelt</string>
+
+    <!-- Borç / Tahsilat / Düzeltme Formu -->
+    <string name="dialog_add_debt_title">Borç Ekle</string>
+    <string name="dialog_add_payment_title">Tahsilat Ekle</string>
+    <string name="dialog_correct_entry_title">Kaydı Düzelt</string>
+    <string name="dialog_correct_entry_info">Eski kayıt silinmez; önce iptal kaydı eklenir, ardından yeni doğru kayıt kaydedilir.</string>
+    <string name="field_entry_type_label">Kayıt Türü</string>
+    <string name="field_amount_label">Tutar (₺) *</string>
+    <string name="field_amount_placeholder">Örn. 125,50</string>
+    <string name="field_amount_helper">Kuruş için virgül kullanın (ör. 125,50 veya 1.250,00)</string>
+    <string name="field_entry_date_label">İşlem Tarihi</string>
+    <string name="field_due_date_label">Vade Tarihi (İsteğe Bağlı)</string>
+    <string name="field_due_date_not_set">Vade seçilmedi</string>
+    <string name="field_note_label">Açıklama / Not (İsteğe Bağlı)</string>
+    <string name="field_note_placeholder">Örn. Un, şeker, nakit ödeme…</string>
+    <string name="field_correction_reason_label">Düzeltme Nedeni (İsteğe Bağlı)</string>
+    <string name="field_correction_reason_placeholder">Örn. Tutar yanlış yazılmıştı</string>
+    <string name="action_select_date">Tarih Seç</string>
+    <string name="action_clear_due_date">Vadeyi Kaldır</string>
+    <string name="date_picker_entry_title">İşlem Tarihi Seçin</string>
+    <string name="date_picker_due_title">Vade Tarihi Seçin</string>
+    <string name="action_confirm">Onayla</string>
+
+    <!-- İptal ve Arşiv Onay Pencereleri -->
+    <string name="dialog_reverse_title">Kaydı İptal Et</string>
+    <string name="dialog_reverse_message">Bu işlem kaydı kalıcı olarak silmez; %1$s tutarındaki %2$s kaydını dengeleyen yeni bir İptal Kaydı ekler. Emin misiniz?</string>
+    <string name="field_reverse_reason_label">İptal Nedeni (İsteğe Bağlı)</string>
+    <string name="field_reverse_reason_placeholder">Örn. Yanlış müşteriye işlendi</string>
+    <string name="dialog_archive_title">Müşteriyi Arşivle</string>
+    <string name="dialog_archive_message">%1$s arşivlenecek ve aktif listeden gizlenecek. Kayıt geçmişi silinmez, istediğiniz zaman arşivden çıkarabilirsiniz.</string>
+    <string name="dialog_unarchive_title">Arşivden Çıkar</string>
+    <string name="dialog_unarchive_message">%1$s tekrar aktif müşteri listesine alınacak.</string>
+
+    <!-- Genel Butonlar -->
+    <string name="action_save">Kaydet</string>
+    <string name="action_saving">Kaydediliyor…</string>
+    <string name="action_cancel">Vazgeç</string>
+
+    <!-- Doğrulama ve İşlem Hata Mesajları -->
+    <string name="error_amount_empty">Lütfen tutar girin.</string>
+    <string name="error_amount_negative">Tutar eksi olamaz.</string>
+    <string name="error_amount_zero">Tutar sıfırdan büyük olmalıdır.</string>
+    <string name="error_amount_use_comma">Kuruş ayırıcı olarak nokta yerine virgül kullanın (ör. 12,50).</string>
+    <string name="error_amount_too_many_decimals">Kuruş kısmı en fazla 2 basamak olabilir (ör. 12,50).</string>
+    <string name="error_amount_invalid">Geçerli bir tutar girin (ör. 125,50).</string>
+    <string name="error_amount_too_large">Tutar çok büyük. En fazla 999.999.999,99 ₺ girilebilir.</string>
+    <string name="error_entry_date_future">İşlem tarihi bugünden ileri bir tarih olamaz.</string>
+    <string name="error_due_date_before_entry">Vade tarihi işlem tarihinden önce olamaz.</string>
+    <string name="error_archive_nonzero_balance">Bakiyesi sıfır olmayan müşteri arşivlenemez (Güncel bakiye: %1$s). Önce hesabı sıfırlayın.</string>
+    <string name="error_customer_archived">Arşivli müşteri üzerinde işlem yapılamaz.</string>
+    <string name="error_cannot_reverse_reversal">İptal kaydı tekrar iptal edilemez.</string>
+    <string name="error_already_reversed">Bu kayıt daha önce iptal edilmiş.</string>
+    <string name="error_entry_not_found">İlgili hesap hareketi bulunamadı.</string>
+    <string name="error_customer_not_found">Müşteri kaydı bulunamadı.</string>
+    <string name="error_generic_operation">İşlem tamamlanamadı. Lütfen tekrar deneyin.</string>
+
+    <!-- Bilgi / Snackbar Mesajları -->
+    <string name="msg_customer_added">Müşteri eklendi.</string>
+    <string name="msg_customer_updated">Müşteri bilgileri güncellendi.</string>
+    <string name="msg_customer_archived">Müşteri arşivlendi.</string>
+    <string name="msg_customer_unarchived">Müşteri arşivden çıkarıldı.</string>
+    <string name="msg_debt_added">Borç kaydı eklendi.</string>
+    <string name="msg_payment_added">Tahsilat kaydı eklendi.</string>
+    <string name="msg_entry_reversed">İptal kaydı oluşturuldu.</string>
+    <string name="msg_entry_corrected">Kayıt iptal edilip yenisiyle düzeltildi.</string>
+
+    <!-- Erişilebilirlik (Content Descriptions) -->
     <string name="cd_db_error_icon">Veritabanı hata simgesi</string>
+    <string name="cd_back_button">Geri dön</string>
+    <string name="cd_search_icon">Ara</string>
+    <string name="cd_clear_search">Aramayı temizle</string>
+    <string name="cd_add_customer">Yeni müşteri ekle</string>
+    <string name="cd_edit_customer">Müşteri bilgilerini düzenle</string>
+    <string name="cd_archive_customer">Müşteriyi arşivle</string>
+    <string name="cd_unarchive_customer">Müşteriyi arşivden çıkar</string>
+    <string name="cd_calendar_icon">Takvim</string>
+    <string name="cd_clear_due_date">Vade tarihini temizle</string>
+    <string name="cd_ledger_icon">Veresiye defteri simgesi</string>
 </resources>

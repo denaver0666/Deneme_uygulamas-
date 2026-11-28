@@ -1,0 +1,828 @@
+package com.yunusemredogan.veresiye.ui.detail
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
+import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.LedgerEntry
+import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialog
+import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
+import kotlin.math.abs
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustomerDetailScreen(
+    uiState: CustomerDetailUiState,
+    todayUtcMidnightMillis: Long,
+    onNavigateBack: () -> Unit,
+    onOpenAddDebt: () -> Unit,
+    onOpenAddPayment: () -> Unit,
+    onOpenCorrectEntry: (LedgerEntry) -> Unit,
+    onOpenReversal: (LedgerEntry) -> Unit,
+    onOpenEditCustomer: () -> Unit,
+    onRequestArchiveToggle: () -> Unit,
+    onEntryTypeChange: (LedgerEntryType) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onNoteChange: (String) -> Unit,
+    onCorrectionReasonChange: (String) -> Unit,
+    onOpenEntryDatePicker: () -> Unit,
+    onDismissEntryDatePicker: () -> Unit,
+    onEntryDateSelected: (Long) -> Unit,
+    onOpenDueDatePicker: () -> Unit,
+    onDismissDueDatePicker: () -> Unit,
+    onDueDateSelected: (Long) -> Unit,
+    onClearDueDate: () -> Unit,
+    onDismissEntryDialog: () -> Unit,
+    onSaveEntry: () -> Unit,
+    onReversalReasonChange: (String) -> Unit,
+    onDismissReversalDialog: () -> Unit,
+    onConfirmReversal: () -> Unit,
+    onEditCustomerNameChange: (String) -> Unit,
+    onEditCustomerPhoneChange: (String) -> Unit,
+    onDismissEditCustomerDialog: () -> Unit,
+    onSaveCustomerEdit: () -> Unit,
+    onDismissArchiveDialog: () -> Unit,
+    onConfirmArchiveToggle: () -> Unit,
+    onSnackbarShown: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+        val text = if (message.formattedArg != null) {
+            context.getString(message.messageRes, message.formattedArg)
+        } else {
+            context.getString(message.messageRes)
+        }
+        snackbarHostState.showSnackbar(text)
+        onSnackbarShown()
+    }
+
+    val customer = uiState.customer
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("customer_detail_screen"),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("detail_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back_button),
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = customer?.name ?: stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("detail_customer_name"),
+                        )
+                        if (customer?.phone != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Phone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = customer.phone,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    if (customer != null) {
+                        IconButton(
+                            onClick = onOpenEditCustomer,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("detail_edit_customer_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.cd_edit_customer),
+                            )
+                        }
+                        IconButton(
+                            onClick = onRequestArchiveToggle,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("detail_archive_customer_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (customer.isArchived) {
+                                    Icons.Rounded.Unarchive
+                                } else {
+                                    Icons.Rounded.Archive
+                                },
+                                contentDescription = stringResource(
+                                    if (customer.isArchived) {
+                                        R.string.cd_unarchive_customer
+                                    } else {
+                                        R.string.cd_archive_customer
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (uiState.isLoaded && customer == null) {
+                CustomerNotFoundContent(onNavigateBack = onNavigateBack)
+            } else if (customer != null) {
+                CustomerDetailContent(
+                    customer = customer,
+                    balanceKurus = uiState.balanceKurus,
+                    entries = uiState.entries,
+                    reversedEntryIds = uiState.reversedEntryIds,
+                    onOpenAddDebt = onOpenAddDebt,
+                    onOpenAddPayment = onOpenAddPayment,
+                    onRequestUnarchive = onRequestArchiveToggle,
+                    onOpenReversal = onOpenReversal,
+                    onOpenCorrectEntry = onOpenCorrectEntry,
+                )
+            }
+        }
+    }
+
+    val entryDialog = uiState.entryDialog
+    if (entryDialog != null) {
+        EntryFormDialog(
+            state = entryDialog,
+            todayUtcMidnightMillis = todayUtcMidnightMillis,
+            onEntryTypeChange = onEntryTypeChange,
+            onAmountChange = onAmountChange,
+            onNoteChange = onNoteChange,
+            onCorrectionReasonChange = onCorrectionReasonChange,
+            onOpenEntryDatePicker = onOpenEntryDatePicker,
+            onDismissEntryDatePicker = onDismissEntryDatePicker,
+            onEntryDateSelected = onEntryDateSelected,
+            onOpenDueDatePicker = onOpenDueDatePicker,
+            onDismissDueDatePicker = onDismissDueDatePicker,
+            onDueDateSelected = onDueDateSelected,
+            onClearDueDate = onClearDueDate,
+            onDismiss = onDismissEntryDialog,
+            onSave = onSaveEntry,
+        )
+    }
+
+    val reversalDialog = uiState.reversalDialog
+    if (reversalDialog != null) {
+        ReversalConfirmationDialog(
+            state = reversalDialog,
+            onReasonChange = onReversalReasonChange,
+            onDismiss = onDismissReversalDialog,
+            onConfirm = onConfirmReversal,
+        )
+    }
+
+    val editCustomerDialog = uiState.editCustomerDialog
+    if (editCustomerDialog != null) {
+        CustomerFormDialog(
+            titleRes = R.string.dialog_edit_customer_title,
+            state = editCustomerDialog,
+            onNameChange = onEditCustomerNameChange,
+            onPhoneChange = onEditCustomerPhoneChange,
+            onDismiss = onDismissEditCustomerDialog,
+            onSave = onSaveCustomerEdit,
+        )
+    }
+
+    val archiveDialog = uiState.archiveDialog
+    if (archiveDialog != null) {
+        ArchiveConfirmationDialog(
+            state = archiveDialog,
+            onDismiss = onDismissArchiveDialog,
+            onConfirm = onConfirmArchiveToggle,
+        )
+    }
+}
+
+@Composable
+private fun CustomerDetailContent(
+    customer: Customer,
+    balanceKurus: Long,
+    entries: List<LedgerEntry>,
+    reversedEntryIds: Set<Long>,
+    onOpenAddDebt: () -> Unit,
+    onOpenAddPayment: () -> Unit,
+    onRequestUnarchive: () -> Unit,
+    onOpenReversal: (LedgerEntry) -> Unit,
+    onOpenCorrectEntry: (LedgerEntry) -> Unit,
+) {
+    val semanticColors = VeresiyeTheme.semanticColors
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .testTag("customer_detail_list"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "balance_card") {
+            CustomerBalanceCard(
+                balanceKurus = balanceKurus,
+                isArchived = customer.isArchived,
+            )
+        }
+
+        if (customer.isArchived) {
+            item(key = "archived_banner") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("archived_customer_banner"),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = semanticColors.warningContainer,
+                    ),
+                    border = BorderStroke(1.dp, semanticColors.warning.copy(alpha = 0.5f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.archived_customer_banner_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = semanticColors.onWarningContainer,
+                        )
+                        Text(
+                            text = stringResource(R.string.archived_customer_banner_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = semanticColors.onWarningContainer,
+                        )
+                        Button(
+                            onClick = onRequestUnarchive,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("banner_unarchive_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Unarchive,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.action_unarchive_customer),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            item(key = "primary_actions") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                        onClick = onOpenAddDebt,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = semanticColors.debt,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .testTag("add_debt_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_add_debt),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+
+                    Button(
+                        onClick = onOpenAddPayment,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = semanticColors.collection,
+                            contentColor = MaterialTheme.colorScheme.onTertiary,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .testTag("add_payment_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Payments,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_add_payment),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "history_header") {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.ledger_history_section_title, entries.size),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.testTag("ledger_history_header"),
+            )
+        }
+
+        if (entries.isEmpty()) {
+            item(key = "history_empty") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ledger_history_empty_card"),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ledger_history_empty_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = stringResource(R.string.ledger_history_empty_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        } else {
+            items(
+                items = entries,
+                key = { it.id },
+            ) { entry ->
+                val isReversed = reversedEntryIds.contains(entry.id)
+                val canMutateEntry = !customer.isArchived &&
+                    entry.entryType != LedgerEntryType.REVERSAL &&
+                    !isReversed
+                LedgerEntryCard(
+                    entry = entry,
+                    isReversed = isReversed,
+                    canMutate = canMutateEntry,
+                    onReverseClick = { onOpenReversal(entry) },
+                    onCorrectClick = { onOpenCorrectEntry(entry) },
+                )
+            }
+        }
+
+        item(key = "bottom_space") {
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun CustomerBalanceCard(
+    balanceKurus: Long,
+    isArchived: Boolean,
+) {
+    val semanticColors = VeresiyeTheme.semanticColors
+    val containerColor = when {
+        balanceKurus > 0L -> semanticColors.debtContainer
+        balanceKurus < 0L -> semanticColors.collectionContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = when {
+        balanceKurus > 0L -> semanticColors.onDebtContainer
+        balanceKurus < 0L -> semanticColors.onCollectionContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val accentColor = when {
+        balanceKurus > 0L -> semanticColors.debt
+        balanceKurus < 0L -> semanticColors.collection
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val hintRes = when {
+        balanceKurus > 0L -> R.string.customer_balance_debt_hint
+        balanceKurus < 0L -> R.string.customer_balance_credit_hint
+        else -> R.string.customer_balance_settled_hint
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("customer_balance_card"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.customer_balance_card_label),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = contentColor,
+                )
+                if (isArchived) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.badge_archived),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = BalanceCalculator.formatKurusAsTurkishLira(balanceKurus),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                modifier = Modifier.testTag("customer_balance_amount"),
+            )
+
+            Text(
+                text = stringResource(hintRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LedgerEntryCard(
+    entry: LedgerEntry,
+    isReversed: Boolean,
+    canMutate: Boolean,
+    onReverseClick: () -> Unit,
+    onCorrectClick: () -> Unit,
+) {
+    val semanticColors = VeresiyeTheme.semanticColors
+
+    val typeLabelRes = when (entry.entryType) {
+        LedgerEntryType.DEBT -> R.string.entry_type_debt
+        LedgerEntryType.PAYMENT -> R.string.entry_type_payment
+        LedgerEntryType.REVERSAL -> R.string.entry_type_reversal
+    }
+
+    val badgeContainerColor = when (entry.entryType) {
+        LedgerEntryType.DEBT -> semanticColors.debtContainer
+        LedgerEntryType.PAYMENT -> semanticColors.collectionContainer
+        LedgerEntryType.REVERSAL -> semanticColors.warningContainer
+    }
+    val badgeTextColor = when (entry.entryType) {
+        LedgerEntryType.DEBT -> semanticColors.debt
+        LedgerEntryType.PAYMENT -> semanticColors.collection
+        LedgerEntryType.REVERSAL -> semanticColors.warning
+    }
+
+    val amountPrefix = when {
+        entry.signedAmountKurus > 0L -> "+"
+        entry.signedAmountKurus < 0L -> "-"
+        else -> ""
+    }
+    val formattedAmount = "$amountPrefix${BalanceCalculator.formatKurusAsTurkishLira(abs(entry.signedAmountKurus))}"
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ledger_entry_card_${entry.id}"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isReversed || entry.entryType == LedgerEntryType.REVERSAL) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = badgeContainerColor,
+                    ) {
+                        Text(
+                            text = stringResource(typeLabelRes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = badgeTextColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    if (isReversed) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.entry_badge_reversed),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = formattedAmount,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isReversed) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        badgeTextColor
+                    },
+                    textDecoration = if (isReversed) TextDecoration.LineThrough else TextDecoration.None,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.entry_date_prefix,
+                        LedgerDateUtil.formatUtcDateTurkish(entry.entryDateMillis),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (entry.dueDateMillis != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.entry_due_date_prefix,
+                            LedgerDateUtil.formatUtcDateTurkish(entry.dueDateMillis),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = semanticColors.warning,
+                    )
+                }
+            }
+
+            if (entry.reversesEntryId != null) {
+                Text(
+                    text = stringResource(R.string.entry_reverses_ref, entry.reversesEntryId),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (!entry.note.isNullOrBlank()) {
+                Text(
+                    text = entry.note,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            if (canMutate) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onReverseClick,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("entry_reverse_button_${entry.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Undo,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.entry_action_reverse),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onCorrectClick,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("entry_correct_button_${entry.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.entry_action_correct),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomerNotFoundContent(
+    onNavigateBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 600.dp)
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.RestoreFromTrash,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(48.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.customer_not_found_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.customer_not_found_desc),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = onNavigateBack,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .heightIn(min = 52.dp)
+                .testTag("not_found_back_button"),
+        ) {
+            Text(
+                text = stringResource(R.string.action_back_to_list),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
