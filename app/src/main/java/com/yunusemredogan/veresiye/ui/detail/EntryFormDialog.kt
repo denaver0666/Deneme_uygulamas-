@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
@@ -70,9 +71,13 @@ fun EntryFormDialog(
     onSave: () -> Unit,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
+    val isRefundMode = state.mode is EntryFormMode.AddRefund
+    val showDueDateField = !isRefundMode && state.entryType == LedgerEntryType.DEBT
+
     val titleRes = when (state.mode) {
         EntryFormMode.AddDebt -> R.string.dialog_add_debt_title
         EntryFormMode.AddPayment -> R.string.dialog_add_payment_title
+        is EntryFormMode.AddRefund -> R.string.dialog_add_refund_title
         is EntryFormMode.Correct -> R.string.dialog_correct_entry_title
     }
 
@@ -97,6 +102,42 @@ fun EntryFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (state.submitErrorRes != null) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("entry_form_submit_error"),
+                    ) {
+                        Text(
+                            text = stringResource(state.submitErrorRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+
+                if (state.mode is EntryFormMode.AddRefund) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = semanticColors.warningContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.dialog_add_refund_info,
+                                BalanceCalculator.formatKurusAsTurkishLira(state.mode.maxRefundableKurus),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semanticColors.onWarningContainer,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+
                 if (state.mode is EntryFormMode.Correct) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
@@ -183,8 +224,13 @@ fun EntryFormDialog(
                     },
                     supportingText = {
                         if (state.amountErrorRes != null) {
+                            val errorText = if (state.amountErrorArg != null) {
+                                stringResource(state.amountErrorRes, state.amountErrorArg)
+                            } else {
+                                stringResource(state.amountErrorRes)
+                            }
                             Text(
-                                text = stringResource(state.amountErrorRes),
+                                text = errorText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.testTag("entry_amount_error_text"),
@@ -218,8 +264,8 @@ fun EntryFormDialog(
                     clearButtonTag = null,
                 )
 
-                // Vade Tarihi (yalnızca Borç kayıtlarında)
-                if (state.entryType == LedgerEntryType.DEBT) {
+                // Vade Tarihi (yalnızca normal Borç kayıtlarında; Para İadesi ve Tahsilatta gösterilmez)
+                if (showDueDateField) {
                     DateFieldCard(
                         label = stringResource(R.string.field_due_date_label),
                         valueText = state.dueDateUtcMillis?.let {
@@ -255,7 +301,13 @@ fun EntryFormDialog(
                     },
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.field_note_placeholder),
+                            text = stringResource(
+                                if (isRefundMode) {
+                                    R.string.field_refund_note_placeholder
+                                } else {
+                                    R.string.field_note_placeholder
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     },
@@ -321,16 +373,18 @@ fun EntryFormDialog(
                     )
                 }
 
+                val saveColor = when {
+                    isRefundMode -> semanticColors.warning
+                    state.entryType == LedgerEntryType.DEBT -> semanticColors.debt
+                    else -> semanticColors.collection
+                }
+
                 Button(
                     onClick = onSave,
                     enabled = !state.isSubmitting,
                     shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.entryType == LedgerEntryType.DEBT) {
-                            semanticColors.debt
-                        } else {
-                            semanticColors.collection
-                        },
+                        containerColor = saveColor,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                     modifier = Modifier
@@ -421,7 +475,7 @@ fun EntryFormDialog(
     }
 
     // Vade Tarihi Takvimi (İşlem tarihinden önceki günler takvimde seçilemez)
-    if (state.showDueDatePicker) {
+    if (state.showDueDatePicker && showDueDateField) {
         val minDueDate = remember(state.entryDateUtcMillis) {
             LedgerDateUtil.normalizePickerUtcMillis(state.entryDateUtcMillis)
         }

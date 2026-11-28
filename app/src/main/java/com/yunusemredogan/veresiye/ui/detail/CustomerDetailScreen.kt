@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.CurrencyLira
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Phone
@@ -63,10 +64,12 @@ import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
+import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialog
+import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningDialog
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 import kotlin.math.abs
 
@@ -78,6 +81,7 @@ fun CustomerDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenAddDebt: () -> Unit,
     onOpenAddPayment: () -> Unit,
+    onOpenAddRefund: () -> Unit,
     onOpenCorrectEntry: (LedgerEntry) -> Unit,
     onOpenReversal: (LedgerEntry) -> Unit,
     onOpenEditCustomer: () -> Unit,
@@ -95,6 +99,9 @@ fun CustomerDetailScreen(
     onClearDueDate: () -> Unit,
     onDismissEntryDialog: () -> Unit,
     onSaveEntry: () -> Unit,
+    onOverpaymentKeepCredit: () -> Unit,
+    onOverpaymentReturnChange: () -> Unit,
+    onOverpaymentCancelToEdit: () -> Unit,
     onReversalReasonChange: (String) -> Unit,
     onDismissReversalDialog: () -> Unit,
     onConfirmReversal: () -> Unit,
@@ -102,6 +109,8 @@ fun CustomerDetailScreen(
     onEditCustomerPhoneChange: (String) -> Unit,
     onDismissEditCustomerDialog: () -> Unit,
     onSaveCustomerEdit: () -> Unit,
+    onDismissDuplicateEditWarning: () -> Unit,
+    onConfirmDuplicateEdit: () -> Unit,
     onDismissArchiveDialog: () -> Unit,
     onConfirmArchiveToggle: () -> Unit,
     onSnackbarShown: () -> Unit,
@@ -112,10 +121,10 @@ fun CustomerDetailScreen(
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
-        val text = if (message.formattedArg != null) {
-            context.getString(message.messageRes, message.formattedArg)
-        } else {
+        val text = if (message.formattedArgs.isEmpty()) {
             context.getString(message.messageRes)
+        } else {
+            context.getString(message.messageRes, *message.formattedArgs.toTypedArray())
         }
         snackbarHostState.showSnackbar(text)
         onSnackbarShown()
@@ -235,6 +244,7 @@ fun CustomerDetailScreen(
                     reversedEntryIds = uiState.reversedEntryIds,
                     onOpenAddDebt = onOpenAddDebt,
                     onOpenAddPayment = onOpenAddPayment,
+                    onOpenAddRefund = onOpenAddRefund,
                     onRequestUnarchive = onRequestArchiveToggle,
                     onOpenReversal = onOpenReversal,
                     onOpenCorrectEntry = onOpenCorrectEntry,
@@ -264,6 +274,16 @@ fun CustomerDetailScreen(
         )
     }
 
+    val overpaymentDialog = uiState.overpaymentDialog
+    if (overpaymentDialog != null) {
+        OverpaymentDecisionDialog(
+            state = overpaymentDialog,
+            onKeepCredit = onOverpaymentKeepCredit,
+            onReturnChange = onOverpaymentReturnChange,
+            onCancelToEdit = onOverpaymentCancelToEdit,
+        )
+    }
+
     val reversalDialog = uiState.reversalDialog
     if (reversalDialog != null) {
         ReversalConfirmationDialog(
@@ -286,6 +306,15 @@ fun CustomerDetailScreen(
         )
     }
 
+    val duplicateEditWarning = uiState.duplicateEditWarning
+    if (duplicateEditWarning != null) {
+        DuplicateCustomerWarningDialog(
+            state = duplicateEditWarning,
+            onDismiss = onDismissDuplicateEditWarning,
+            onConfirmProceed = onConfirmDuplicateEdit,
+        )
+    }
+
     val archiveDialog = uiState.archiveDialog
     if (archiveDialog != null) {
         ArchiveConfirmationDialog(
@@ -304,6 +333,7 @@ private fun CustomerDetailContent(
     reversedEntryIds: Set<Long>,
     onOpenAddDebt: () -> Unit,
     onOpenAddPayment: () -> Unit,
+    onOpenAddRefund: () -> Unit,
     onRequestUnarchive: () -> Unit,
     onOpenReversal: (LedgerEntry) -> Unit,
     onOpenCorrectEntry: (LedgerEntry) -> Unit,
@@ -375,56 +405,85 @@ private fun CustomerDetailContent(
             }
         } else {
             item(key = "primary_actions") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Button(
-                        onClick = onOpenAddDebt,
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = semanticColors.debt,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .testTag("add_debt_button"),
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.action_add_debt),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Button(
+                            onClick = onOpenAddDebt,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = semanticColors.debt,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .testTag("add_debt_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.action_add_debt),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+
+                        Button(
+                            onClick = onOpenAddPayment,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = semanticColors.collection,
+                                contentColor = MaterialTheme.colorScheme.onTertiary,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .testTag("add_payment_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Payments,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.action_add_payment),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
 
-                    Button(
-                        onClick = onOpenAddPayment,
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = semanticColors.collection,
-                            contentColor = MaterialTheme.colorScheme.onTertiary,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .testTag("add_payment_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Payments,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.action_add_payment),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                    // Müşteri alacaklıysa (bakiye < 0) Para İadesi düğmesini göster
+                    if (balanceKurus < 0L) {
+                        Button(
+                            onClick = onOpenAddRefund,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = semanticColors.warning,
+                                contentColor = MaterialTheme.colorScheme.onSecondary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 54.dp)
+                                .testTag("add_refund_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CurrencyLira,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.action_add_refund),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 }
             }
@@ -480,13 +539,19 @@ private fun CustomerDetailContent(
                 key = { it.id },
             ) { entry ->
                 val isReversed = reversedEntryIds.contains(entry.id)
-                val canMutateEntry = !customer.isArchived &&
+                val isRefund = RefundEntryRules.isRefundEntry(entry)
+                val canReverse = !customer.isArchived &&
                     entry.entryType != LedgerEntryType.REVERSAL &&
                     !isReversed
+                // Para iadesi kaydında Düzelt kapalıdır; yalnızca İptal Et gösterilir.
+                val canCorrect = canReverse && !isRefund
+
                 LedgerEntryCard(
                     entry = entry,
+                    isRefund = isRefund,
                     isReversed = isReversed,
-                    canMutate = canMutateEntry,
+                    canReverse = canReverse,
+                    canCorrect = canCorrect,
                     onReverseClick = { onOpenReversal(entry) },
                     onCorrectClick = { onOpenCorrectEntry(entry) },
                 )
@@ -585,28 +650,33 @@ private fun CustomerBalanceCard(
 @Composable
 private fun LedgerEntryCard(
     entry: LedgerEntry,
+    isRefund: Boolean,
     isReversed: Boolean,
-    canMutate: Boolean,
+    canReverse: Boolean,
+    canCorrect: Boolean,
     onReverseClick: () -> Unit,
     onCorrectClick: () -> Unit,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
 
-    val typeLabelRes = when (entry.entryType) {
-        LedgerEntryType.DEBT -> R.string.entry_type_debt
-        LedgerEntryType.PAYMENT -> R.string.entry_type_payment
-        LedgerEntryType.REVERSAL -> R.string.entry_type_reversal
+    val typeLabelRes = when {
+        isRefund -> R.string.entry_type_refund
+        entry.entryType == LedgerEntryType.DEBT -> R.string.entry_type_debt
+        entry.entryType == LedgerEntryType.PAYMENT -> R.string.entry_type_payment
+        else -> R.string.entry_type_reversal
     }
 
-    val badgeContainerColor = when (entry.entryType) {
-        LedgerEntryType.DEBT -> semanticColors.debtContainer
-        LedgerEntryType.PAYMENT -> semanticColors.collectionContainer
-        LedgerEntryType.REVERSAL -> semanticColors.warningContainer
+    val badgeContainerColor = when {
+        isRefund -> semanticColors.warningContainer
+        entry.entryType == LedgerEntryType.DEBT -> semanticColors.debtContainer
+        entry.entryType == LedgerEntryType.PAYMENT -> semanticColors.collectionContainer
+        else -> semanticColors.warningContainer
     }
-    val badgeTextColor = when (entry.entryType) {
-        LedgerEntryType.DEBT -> semanticColors.debt
-        LedgerEntryType.PAYMENT -> semanticColors.collection
-        LedgerEntryType.REVERSAL -> semanticColors.warning
+    val badgeTextColor = when {
+        isRefund -> semanticColors.warning
+        entry.entryType == LedgerEntryType.DEBT -> semanticColors.debt
+        entry.entryType == LedgerEntryType.PAYMENT -> semanticColors.collection
+        else -> semanticColors.warning
     }
 
     val amountPrefix = when {
@@ -699,7 +769,7 @@ private fun LedgerEntryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (entry.dueDateMillis != null) {
+                if (entry.dueDateMillis != null && !isRefund) {
                     Text(
                         text = stringResource(
                             R.string.entry_due_date_prefix,
@@ -728,7 +798,7 @@ private fun LedgerEntryCard(
                 )
             }
 
-            if (canMutate) {
+            if (canReverse) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -754,24 +824,26 @@ private fun LedgerEntryCard(
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = onCorrectClick,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("entry_correct_button_${entry.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.entry_action_correct),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+                    if (canCorrect) {
+                        OutlinedButton(
+                            onClick = onCorrectClick,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("entry_correct_button_${entry.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.entry_action_correct),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                 }
             }

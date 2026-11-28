@@ -1,6 +1,7 @@
 package com.yunusemredogan.veresiye.domain.repository
 
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
+import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
@@ -58,6 +59,22 @@ interface LedgerRepository {
     ): EntryMutationResult
 
     suspend fun addPayment(
+        customerId: Long,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        note: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): EntryMutationResult
+
+    suspend fun addPaymentCappedToCurrentDebt(
+        customerId: Long,
+        tenderedAmountKurus: Long,
+        entryDateMillis: Long,
+        note: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): CappedPaymentResult
+
+    suspend fun addRefund(
         customerId: Long,
         amountKurus: Long,
         entryDateMillis: Long,

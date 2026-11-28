@@ -6,9 +6,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.CustomerSearchFilter
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
 import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
+import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
+import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
@@ -17,34 +20,44 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class MainTab {
+    CUSTOMERS,
+    ARCHIVE,
+    ABOUT,
+}
 
 data class CustomerFormDialogState(
     val name: String = "",
     val phone: String = "",
     @StringRes val nameErrorRes: Int? = null,
+    @StringRes val submitErrorRes: Int? = null,
     val isSubmitting: Boolean = false,
 )
 
 data class CustomerListUiState(
+    val selectedTab: MainTab = MainTab.CUSTOMERS,
     val totalReceivableKurus: Long = 0L,
     val activeCount: Int = 0,
     val debtorCount: Int = 0,
     val archivedCount: Int = 0,
     val searchQuery: String = "",
-    val showArchived: Boolean = false,
     val visibleCustomers: List<CustomerWithBalance> = emptyList(),
     val isLoaded: Boolean = false,
     val addDialog: CustomerFormDialogState? = null,
+    val duplicateWarning: DuplicateCustomerWarningState? = null,
     @StringRes val snackbarMessageRes: Int? = null,
 )
 
 private data class CustomerListControls(
+    val selectedTab: MainTab = MainTab.CUSTOMERS,
     val searchQuery: String = "",
-    val showArchived: Boolean = false,
     val addDialog: CustomerFormDialogState? = null,
+    val duplicateWarning: DuplicateCustomerWarningState? = null,
     @StringRes val snackbarMessageRes: Int? = null,
 )
 
@@ -56,33 +69,51 @@ class CustomerListViewModel(
     private val controls = MutableStateFlow(CustomerListControls())
     private val addCustomerSubmitter = SingleFlightSubmitter()
 
+    @Volatile
+    private var latestAllCustomers: List<Customer> = emptyList()
+
     val uiState: StateFlow<CustomerListUiState> = combine(
-        repository.observeCustomersWithBalance(includeArchived = true),
+        repository.observeCustomersWithBalance(includeArchived = true).onEach { list ->
+            latestAllCustomers = list.map { it.customer }
+        },
         repository.observeActiveTotalReceivableKurus(),
         controls,
     ) { allCustomers, totalReceivableKurus, ctrl ->
-        val activeCustomers = allCustomers.filter { !it.customer.isArchived }
-        val archivedCustomers = allCustomers.filter { it.customer.isArchived }
-        val baseList = if (ctrl.showArchived) archivedCustomers else activeCustomers
+        val activeCustomers = CustomerListRules.sortCustomers(
+            allCustomers.filter { !it.customer.isArchived },
+        )
+        val archivedCustomers = CustomerListRules.sortCustomers(
+            allCustomers.filter { it.customer.isArchived },
+        )
+        val baseList = when (ctrl.selectedTab) {
+            MainTab.CUSTOMERS -> activeCustomers
+            MainTab.ARCHIVE -> archivedCustomers
+            MainTab.ABOUT -> emptyList()
+        }
         val filtered = CustomerSearchFilter.filter(baseList, ctrl.searchQuery)
 
         CustomerListUiState(
+            selectedTab = ctrl.selectedTab,
             totalReceivableKurus = totalReceivableKurus,
             activeCount = activeCustomers.size,
             debtorCount = activeCustomers.count { it.balanceKurus > 0L },
             archivedCount = archivedCustomers.size,
             searchQuery = ctrl.searchQuery,
-            showArchived = ctrl.showArchived,
             visibleCustomers = filtered,
             isLoaded = true,
             addDialog = ctrl.addDialog,
+            duplicateWarning = ctrl.duplicateWarning,
             snackbarMessageRes = ctrl.snackbarMessageRes,
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
+        started = SharingStarted.Eagerly,
         initialValue = CustomerListUiState(),
     )
+
+    fun onTabSelected(tab: MainTab) {
+        controls.update { it.copy(selectedTab = tab) }
+    }
 
     fun onSearchQueryChange(query: String) {
         controls.update { it.copy(searchQuery = query) }
@@ -92,20 +123,19 @@ class CustomerListViewModel(
         controls.update { it.copy(searchQuery = "") }
     }
 
-    fun onFilterChange(showArchived: Boolean) {
-        controls.update { it.copy(showArchived = showArchived) }
-    }
-
     fun openAddCustomerDialog() {
         controls.update {
-            it.copy(addDialog = CustomerFormDialogState())
+            it.copy(
+                addDialog = CustomerFormDialogState(),
+                duplicateWarning = null,
+            )
         }
     }
 
     fun dismissAddCustomerDialog() {
         val current = controls.value.addDialog ?: return
         if (current.isSubmitting) return
-        controls.update { it.copy(addDialog = null) }
+        controls.update { it.copy(addDialog = null, duplicateWarning = null) }
     }
 
     fun onAddCustomerNameChange(name: String) {
@@ -115,6 +145,7 @@ class CustomerListViewModel(
                 addDialog = dialog.copy(
                     name = name,
                     nameErrorRes = null,
+                    submitErrorRes = null,
                 ),
             )
         }
@@ -123,11 +154,25 @@ class CustomerListViewModel(
     fun onAddCustomerPhoneChange(phone: String) {
         controls.update { state ->
             val dialog = state.addDialog ?: return@update state
-            state.copy(addDialog = dialog.copy(phone = phone))
+            state.copy(
+                addDialog = dialog.copy(
+                    phone = phone,
+                    submitErrorRes = null,
+                ),
+            )
         }
     }
 
-    fun saveNewCustomer() {
+    fun dismissDuplicateWarning() {
+        controls.update { it.copy(duplicateWarning = null) }
+    }
+
+    fun confirmDuplicateAddCustomer() {
+        controls.update { it.copy(duplicateWarning = null) }
+        saveNewCustomer(forceDuplicate = true)
+    }
+
+    fun saveNewCustomer(forceDuplicate: Boolean = false) {
         val dialog = controls.value.addDialog ?: return
         val cleanName = BalanceCalculator.normalizeCustomerName(dialog.name)
         if (cleanName == null) {
@@ -138,52 +183,97 @@ class CustomerListViewModel(
             return
         }
 
+        if (!forceDuplicate) {
+            val duplicates = CustomerListRules.findDuplicateNameMatches(
+                allCustomers = latestAllCustomers,
+                candidateName = cleanName,
+            )
+            if (duplicates.isNotEmpty()) {
+                controls.update {
+                    it.copy(
+                        duplicateWarning = DuplicateCustomerWarningState(
+                            candidateName = cleanName,
+                            hasActiveMatch = duplicates.any { match -> !match.isArchived },
+                            hasArchivedMatch = duplicates.any { match -> match.isArchived },
+                            isEditMode = false,
+                        ),
+                    )
+                }
+                return
+            }
+        }
+
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val attempt = addCustomerSubmitter.runIfIdle {
                 controls.update { state ->
                     val current = state.addDialog ?: return@update state
-                    state.copy(addDialog = current.copy(isSubmitting = true, nameErrorRes = null))
+                    state.copy(
+                        addDialog = current.copy(
+                            isSubmitting = true,
+                            nameErrorRes = null,
+                            submitErrorRes = null,
+                        ),
+                    )
                 }
-                repository.addCustomer(
-                    name = cleanName,
-                    phone = dialog.phone,
-                    nowMillis = nowProvider(),
-                )
+                runCatchingSafe {
+                    repository.addCustomer(
+                        name = cleanName,
+                        phone = dialog.phone,
+                        nowMillis = nowProvider(),
+                    )
+                }
             }
 
             when (attempt) {
                 SubmitAttempt.IgnoredAlreadyInFlight -> Unit
                 is SubmitAttempt.Executed -> {
-                    when (attempt.value) {
-                        is CustomerMutationResult.Success -> {
-                            controls.update {
-                                it.copy(
-                                    addDialog = null,
-                                    showArchived = false,
-                                    snackbarMessageRes = R.string.msg_customer_added,
-                                )
+                    attempt.value.fold(
+                        onSuccess = { mutationResult ->
+                            when (mutationResult) {
+                                is CustomerMutationResult.Success -> {
+                                    controls.update {
+                                        it.copy(
+                                            addDialog = null,
+                                            duplicateWarning = null,
+                                            selectedTab = MainTab.CUSTOMERS,
+                                            snackbarMessageRes = R.string.msg_customer_added,
+                                        )
+                                    }
+                                }
+                                is CustomerMutationResult.ValidationError -> {
+                                    controls.update { state ->
+                                        val current = state.addDialog ?: return@update state
+                                        state.copy(
+                                            addDialog = current.copy(
+                                                isSubmitting = false,
+                                                nameErrorRes = R.string.error_customer_name_blank,
+                                            ),
+                                        )
+                                    }
+                                }
+                                CustomerMutationResult.CustomerNotFound -> {
+                                    controls.update { state ->
+                                        state.copy(
+                                            addDialog = state.addDialog?.copy(
+                                                isSubmitting = false,
+                                                submitErrorRes = R.string.error_generic_operation,
+                                            ),
+                                        )
+                                    }
+                                }
                             }
-                        }
-                        is CustomerMutationResult.ValidationError -> {
+                        },
+                        onFailure = {
                             controls.update { state ->
-                                val current = state.addDialog ?: return@update state
                                 state.copy(
-                                    addDialog = current.copy(
+                                    addDialog = state.addDialog?.copy(
                                         isSubmitting = false,
-                                        nameErrorRes = R.string.error_customer_name_blank,
+                                        submitErrorRes = R.string.error_database_write_failed,
                                     ),
                                 )
                             }
-                        }
-                        CustomerMutationResult.CustomerNotFound -> {
-                            controls.update { state ->
-                                state.copy(
-                                    addDialog = state.addDialog?.copy(isSubmitting = false),
-                                    snackbarMessageRes = R.string.error_generic_operation,
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }

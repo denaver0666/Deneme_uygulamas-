@@ -4,19 +4,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,18 +26,22 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -68,14 +71,16 @@ import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 @Composable
 fun CustomerListScreen(
     uiState: CustomerListUiState,
+    onTabSelected: (MainTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
-    onFilterChange: (Boolean) -> Unit,
     onOpenAddCustomer: () -> Unit,
     onDismissAddCustomer: () -> Unit,
     onAddCustomerNameChange: (String) -> Unit,
     onAddCustomerPhoneChange: (String) -> Unit,
     onSaveNewCustomer: () -> Unit,
+    onDismissDuplicateWarning: () -> Unit,
+    onConfirmDuplicateAdd: () -> Unit,
     onCustomerClick: (Long) -> Unit,
     onSnackbarShown: () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,175 +94,80 @@ fun CustomerListScreen(
         onSnackbarShown()
     }
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("customer_list_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onOpenAddCustomer,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .heightIn(min = 56.dp)
-                    .testTag("add_customer_fab"),
-                icon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.cd_add_customer),
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.action_add_customer),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp
+
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-                    .testTag("customer_list"),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = 96.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "summary_card") {
-                    TotalReceivableHeroCard(
-                        totalReceivableKurus = uiState.totalReceivableKurus,
-                        activeCount = uiState.activeCount,
-                        debtorCount = uiState.debtorCount,
+                .testTag("customer_list_screen"),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (!useNavigationRail) {
+                    MainBottomNavigationBar(
+                        selectedTab = uiState.selectedTab,
+                        onTabSelected = onTabSelected,
                     )
                 }
-
-                item(key = "search_bar") {
-                    OutlinedTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        singleLine = true,
+            },
+            floatingActionButton = {
+                if (uiState.selectedTab == MainTab.CUSTOMERS) {
+                    ExtendedFloatingActionButton(
+                        onClick = onOpenAddCustomer,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                         shape = MaterialTheme.shapes.medium,
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.search_customers_placeholder),
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.cd_search_icon),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(
-                                    onClick = onClearSearch,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("clear_search_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.cd_clear_search),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        ),
                         modifier = Modifier
-                            .fillMaxWidth()
                             .heightIn(min = 56.dp)
-                            .testTag("customer_search_input"),
+                            .testTag("add_customer_fab"),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cd_add_customer),
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.action_add_customer),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useNavigationRail) {
+                    MainNavigationRail(
+                        selectedTab = uiState.selectedTab,
+                        onTabSelected = onTabSelected,
                     )
                 }
 
-                item(key = "filter_chips") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        FilterChip(
-                            selected = !uiState.showArchived,
-                            onClick = { onFilterChange(false) },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.filter_active_customers, uiState.activeCount),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("filter_active_chip"),
-                        )
-
-                        FilterChip(
-                            selected = uiState.showArchived,
-                            onClick = { onFilterChange(true) },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.filter_archived_customers, uiState.archivedCount),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("filter_archived_chip"),
-                        )
-                    }
-                }
-
-                if (uiState.isLoaded && uiState.visibleCustomers.isEmpty()) {
-                    item(key = "empty_state") {
-                        EmptyCustomersCard(
-                            hasSearchQuery = uiState.searchQuery.isNotBlank(),
-                            showArchived = uiState.showArchived,
-                        )
-                    }
-                } else {
-                    items(
-                        items = uiState.visibleCustomers,
-                        key = { it.customer.id },
-                    ) { item ->
-                        CustomerListCard(
-                            item = item,
-                            onClick = { onCustomerClick(item.customer.id) },
-                        )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    when (uiState.selectedTab) {
+                        MainTab.ABOUT -> {
+                            AboutTabContent()
+                        }
+                        MainTab.CUSTOMERS, MainTab.ARCHIVE -> {
+                            CustomerDirectoryContent(
+                                uiState = uiState,
+                                onSearchQueryChange = onSearchQueryChange,
+                                onClearSearch = onClearSearch,
+                                onCustomerClick = onCustomerClick,
+                            )
+                        }
                     }
                 }
             }
@@ -274,6 +184,299 @@ fun CustomerListScreen(
             onDismiss = onDismissAddCustomer,
             onSave = onSaveNewCustomer,
         )
+    }
+
+    val duplicateWarning = uiState.duplicateWarning
+    if (duplicateWarning != null) {
+        DuplicateCustomerWarningDialog(
+            state = duplicateWarning,
+            onDismiss = onDismissDuplicateWarning,
+            onConfirmProceed = onConfirmDuplicateAdd,
+        )
+    }
+}
+
+@Composable
+private fun MainBottomNavigationBar(
+    selectedTab: MainTab,
+    onTabSelected: (MainTab) -> Unit,
+) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag("main_bottom_nav"),
+    ) {
+        NavigationBarItem(
+            selected = selectedTab == MainTab.CUSTOMERS,
+            onClick = { onTabSelected(MainTab.CUSTOMERS) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.People,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_customers),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_customers"),
+        )
+        NavigationBarItem(
+            selected = selectedTab == MainTab.ARCHIVE,
+            onClick = { onTabSelected(MainTab.ARCHIVE) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Inventory2,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_archive),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_archive"),
+        )
+        NavigationBarItem(
+            selected = selectedTab == MainTab.ABOUT,
+            onClick = { onTabSelected(MainTab.ABOUT) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_about),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_about"),
+        )
+    }
+}
+
+@Composable
+private fun MainNavigationRail(
+    selectedTab: MainTab,
+    onTabSelected: (MainTab) -> Unit,
+) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag("main_nav_rail"),
+    ) {
+        NavigationRailItem(
+            selected = selectedTab == MainTab.CUSTOMERS,
+            onClick = { onTabSelected(MainTab.CUSTOMERS) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.People,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_customers),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_customers"),
+        )
+        NavigationRailItem(
+            selected = selectedTab == MainTab.ARCHIVE,
+            onClick = { onTabSelected(MainTab.ARCHIVE) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Inventory2,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_archive),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_archive"),
+        )
+        NavigationRailItem(
+            selected = selectedTab == MainTab.ABOUT,
+            onClick = { onTabSelected(MainTab.ABOUT) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_about),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_about"),
+        )
+    }
+}
+
+@Composable
+private fun CustomerDirectoryContent(
+    uiState: CustomerListUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onCustomerClick: (Long) -> Unit,
+) {
+    val isArchiveTab = uiState.selectedTab == MainTab.ARCHIVE
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .testTag("customer_list"),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = if (isArchiveTab) 24.dp else 96.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "header_card") {
+            if (isArchiveTab) {
+                ArchiveHeaderCard(archivedCount = uiState.archivedCount)
+            } else {
+                TotalReceivableHeroCard(
+                    totalReceivableKurus = uiState.totalReceivableKurus,
+                    activeCount = uiState.activeCount,
+                    debtorCount = uiState.debtorCount,
+                )
+            }
+        }
+
+        item(key = "search_bar") {
+            OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = onSearchQueryChange,
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.search_customers_placeholder),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.cd_search_icon),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = onClearSearch,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("clear_search_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_clear_search),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .testTag("customer_search_input"),
+            )
+        }
+
+        if (uiState.isLoaded && uiState.visibleCustomers.isEmpty()) {
+            item(key = "empty_state") {
+                EmptyCustomersCard(
+                    hasSearchQuery = uiState.searchQuery.isNotBlank(),
+                    showArchived = isArchiveTab,
+                )
+            }
+        } else {
+            items(
+                items = uiState.visibleCustomers,
+                key = { it.customer.id },
+            ) { item ->
+                CustomerListCard(
+                    item = item,
+                    onClick = { onCustomerClick(item.customer.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveHeaderCard(
+    archivedCount: Int,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("archive_header_card"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.size(46.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Inventory2,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.archive_header_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.archive_header_summary, archivedCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

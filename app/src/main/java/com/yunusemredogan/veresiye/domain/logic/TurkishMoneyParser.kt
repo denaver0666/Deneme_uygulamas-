@@ -86,7 +86,7 @@ object TurkishMoneyParser {
                 return MoneyParseResult.Invalid(MoneyParseError.USE_COMMA_FOR_KURUS)
             }
             val firstGroup = dotGroups[0]
-            if (firstGroup.length !in 1..3) {
+            if (firstGroup.length !in 1..3 || firstGroup.startsWith("0")) {
                 return MoneyParseResult.Invalid(MoneyParseError.INVALID_FORMAT)
             }
             for (i in 1 until dotGroups.size) {

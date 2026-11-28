@@ -67,6 +67,21 @@ sealed interface EntryMutationResult {
     data object EntryNotFound : EntryMutationResult
     data object CannotReverseReversal : EntryMutationResult
     data object AlreadyReversed : EntryMutationResult
+    data object NoCreditToRefund : EntryMutationResult
+    data class RefundExceedsCredit(val maxRefundableKurus: Long) : EntryMutationResult
+}
+
+sealed interface CappedPaymentResult {
+    data class Success(
+        val entryId: Long,
+        val recordedAmountKurus: Long,
+        val changeReturnedKurus: Long,
+    ) : CappedPaymentResult
+
+    data class ValidationError(val reason: ValidationReason) : CappedPaymentResult
+    data object CustomerNotFound : CappedPaymentResult
+    data object CustomerArchived : CappedPaymentResult
+    data object NoDebtToPay : CappedPaymentResult
 }
 
 sealed interface CorrectionResult {
@@ -81,6 +96,7 @@ sealed interface CorrectionResult {
     data object CustomerArchived : CorrectionResult
     data object CannotReverseReversal : CorrectionResult
     data object AlreadyReversed : CorrectionResult
+    data object CannotCorrectRefund : CorrectionResult
 }
 
 enum class DatabaseErrorCode {

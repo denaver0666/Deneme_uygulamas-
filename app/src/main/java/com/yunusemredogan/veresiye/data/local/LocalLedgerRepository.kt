@@ -6,7 +6,9 @@ import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.DateValidationError
 import com.yunusemredogan.veresiye.domain.logic.DateValidationResult
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
+import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
+import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
@@ -187,6 +189,153 @@ class LocalLedgerRepository(
         )
     }
 
+    override suspend fun addPaymentCappedToCurrentDebt(
+        customerId: Long,
+        tenderedAmountKurus: Long,
+        entryDateMillis: Long,
+        note: String?,
+        nowMillis: Long,
+    ): CappedPaymentResult {
+        if (!BalanceCalculator.isPositiveAmountKurus(tenderedAmountKurus)) {
+            return CappedPaymentResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
+        }
+
+        val todayUtcMidnight = LedgerDateUtil.todayUtcMidnightMillis(nowMillis)
+        when (
+            val dateCheck = LedgerDateUtil.validateEntryAndDueDate(
+                entryDateUtcMidnight = entryDateMillis,
+                dueDateUtcMidnight = null,
+                todayUtcMidnight = todayUtcMidnight,
+            )
+        ) {
+            DateValidationResult.Valid -> Unit
+            is DateValidationResult.Invalid -> {
+                val reason = when (dateCheck.error) {
+                    DateValidationError.ENTRY_DATE_IN_FUTURE -> ValidationReason.ENTRY_DATE_IN_FUTURE
+                    DateValidationError.DUE_DATE_BEFORE_ENTRY_DATE -> ValidationReason.DUE_DATE_BEFORE_ENTRY_DATE
+                }
+                return CappedPaymentResult.ValidationError(reason)
+            }
+        }
+
+        val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(entryDateMillis)
+        val cleanNote = BalanceCalculator.normalizeNote(note)
+
+        return database.withTransaction {
+            val customer = customerDao.getCustomerById(customerId)
+                ?: return@withTransaction CappedPaymentResult.CustomerNotFound
+            if (customer.isArchived) {
+                return@withTransaction CappedPaymentResult.CustomerArchived
+            }
+
+            // Güncel borç aynı transaction içinde okunur; borç yoksa tahsilat yapılmaz.
+            val currentBalance = ledgerEntryDao.getCustomerBalanceKurus(customerId)
+            if (currentBalance <= 0L) {
+                return@withTransaction CappedPaymentResult.NoDebtToPay
+            }
+
+            val recordedAmount = minOf(tenderedAmountKurus, currentBalance)
+            val changeReturned = tenderedAmountKurus - recordedAmount
+            val signedAmount = BalanceCalculator.computeSignedAmountKurus(
+                entryType = LedgerEntryType.PAYMENT,
+                positiveAmountKurus = recordedAmount,
+            )
+
+            val insertedId = ledgerEntryDao.insertEntry(
+                LedgerEntryEntity(
+                    customerId = customerId,
+                    entryType = LedgerEntryType.PAYMENT,
+                    signedAmountKurus = signedAmount,
+                    entryDateMillis = normalizedEntryDate,
+                    dueDateMillis = null,
+                    note = cleanNote,
+                    reversesEntryId = null,
+                    createdAtMillis = nowMillis,
+                ),
+            )
+
+            CappedPaymentResult.Success(
+                entryId = insertedId,
+                recordedAmountKurus = recordedAmount,
+                changeReturnedKurus = changeReturned,
+            )
+        }
+    }
+
+    override suspend fun addRefund(
+        customerId: Long,
+        amountKurus: Long,
+        entryDateMillis: Long,
+        note: String?,
+        nowMillis: Long,
+    ): EntryMutationResult {
+        if (!BalanceCalculator.isPositiveAmountKurus(amountKurus)) {
+            return EntryMutationResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
+        }
+
+        val todayUtcMidnight = LedgerDateUtil.todayUtcMidnightMillis(nowMillis)
+        when (
+            val dateCheck = LedgerDateUtil.validateEntryAndDueDate(
+                entryDateUtcMidnight = entryDateMillis,
+                dueDateUtcMidnight = null,
+                todayUtcMidnight = todayUtcMidnight,
+            )
+        ) {
+            DateValidationResult.Valid -> Unit
+            is DateValidationResult.Invalid -> {
+                val reason = when (dateCheck.error) {
+                    DateValidationError.ENTRY_DATE_IN_FUTURE -> ValidationReason.ENTRY_DATE_IN_FUTURE
+                    DateValidationError.DUE_DATE_BEFORE_ENTRY_DATE -> ValidationReason.DUE_DATE_BEFORE_ENTRY_DATE
+                }
+                return EntryMutationResult.ValidationError(reason)
+            }
+        }
+
+        val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(entryDateMillis)
+        val refundNote = RefundEntryRules.buildRefundNote(note)
+
+        return database.withTransaction {
+            val customer = customerDao.getCustomerById(customerId)
+                ?: return@withTransaction EntryMutationResult.CustomerNotFound
+            if (customer.isArchived) {
+                return@withTransaction EntryMutationResult.CustomerArchived
+            }
+
+            // Güncel alacak aynı transaction içinde okunur; alacak yoksa veya aşıldıysa reddedilir.
+            val currentBalance = ledgerEntryDao.getCustomerBalanceKurus(customerId)
+            if (currentBalance >= 0L) {
+                return@withTransaction EntryMutationResult.NoCreditToRefund
+            }
+
+            val maxRefundableKurus = if (currentBalance == Long.MIN_VALUE) {
+                Long.MAX_VALUE
+            } else {
+                -currentBalance
+            }
+            if (amountKurus > maxRefundableKurus) {
+                return@withTransaction EntryMutationResult.RefundExceedsCredit(maxRefundableKurus)
+            }
+
+            // Şema değişmeden mevcut DEBT türü, vadesiz (null) ve "Para iadesi" notuyla kaydedilir.
+            val insertedId = ledgerEntryDao.insertEntry(
+                LedgerEntryEntity(
+                    customerId = customerId,
+                    entryType = LedgerEntryType.DEBT,
+                    signedAmountKurus = BalanceCalculator.computeSignedAmountKurus(
+                        entryType = LedgerEntryType.DEBT,
+                        positiveAmountKurus = amountKurus,
+                    ),
+                    entryDateMillis = normalizedEntryDate,
+                    dueDateMillis = null,
+                    note = refundNote,
+                    reversesEntryId = null,
+                    createdAtMillis = nowMillis,
+                ),
+            )
+            EntryMutationResult.Success(insertedId)
+        }
+    }
+
     private suspend fun addPrimaryEntry(
         customerId: Long,
         entryType: LedgerEntryType,
@@ -354,6 +503,11 @@ class LocalLedgerRepository(
 
                 if (original.entryType == LedgerEntryType.REVERSAL) {
                     return@withTransaction CorrectionResult.CannotReverseReversal
+                }
+
+                // Para iadesi kayıtları düzeltilemez; yalnızca iptal edilebilir.
+                if (RefundEntryRules.isRefundEntry(original.entryType, original.note)) {
+                    return@withTransaction CorrectionResult.CannotCorrectRefund
                 }
 
                 if (ledgerEntryDao.existsReversalFor(original.id)) {

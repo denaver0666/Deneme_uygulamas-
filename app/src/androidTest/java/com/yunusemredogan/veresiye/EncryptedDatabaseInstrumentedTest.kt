@@ -257,4 +257,77 @@ class EncryptedDatabaseInstrumentedTest {
             VeresiyeDatabaseProvider.hasAnyDatabaseFiles(context, testDbName),
         )
     }
+
+    @Test
+    fun encryptedDatabase_enforcesTransactionChecksForCappedPaymentAndRefundRules() = runTest {
+        val keyManager = createTestKeyManager()
+        val opened = VeresiyeDatabaseProvider.openEncryptedDatabase(
+            context = context,
+            databaseName = testDbName,
+            keyManager = keyManager,
+        )
+        assertTrue(opened is DatabaseOpenResult.Opened)
+        val db = (opened as DatabaseOpenResult.Opened).database
+        val repository = LocalLedgerRepository(db)
+
+        val customerId = (repository.addCustomer("Veli Demir", null) as CustomerMutationResult.Success).customerId
+        val entryDate = 1_700_000_000_000L
+
+        // Borç yokken para üstülü tahsilat transaction içinde reddedilmeli
+        assertEquals(
+            com.yunusemredogan.veresiye.domain.model.CappedPaymentResult.NoDebtToPay,
+            repository.addPaymentCappedToCurrentDebt(customerId, 10_000L, entryDate),
+        )
+
+        // 100 TL borç ekle, 150 TL ile "para üstünü geri verdim" çağır -> yalnız 100 TL tahsilat, 50 TL para üstü
+        assertTrue(repository.addDebt(customerId, 10_000L, entryDate) is EntryMutationResult.Success)
+        val capped = repository.addPaymentCappedToCurrentDebt(customerId, 15_000L, entryDate, "Nakit")
+        assertTrue(capped is com.yunusemredogan.veresiye.domain.model.CappedPaymentResult.Success)
+        val cappedSuccess = capped as com.yunusemredogan.veresiye.domain.model.CappedPaymentResult.Success
+        assertEquals(10_000L, cappedSuccess.recordedAmountKurus)
+        assertEquals(5_000L, cappedSuccess.changeReturnedKurus)
+        assertEquals(0L, repository.getCustomerBalanceKurus(customerId))
+
+        // Alacak yokken para iadesi reddedilmeli
+        assertEquals(
+            EntryMutationResult.NoCreditToRefund,
+            repository.addRefund(customerId, 1_000L, entryDate),
+        )
+
+        // 50 TL fazla tahsilatla müşteri alacaklı (-50 TL) olsun
+        assertTrue(repository.addPayment(customerId, 5_000L, entryDate) is EntryMutationResult.Success)
+        assertEquals(-5_000L, repository.getCustomerBalanceKurus(customerId))
+
+        // 60 TL para iadesi transaction içinde üst sınırdan reddedilmeli
+        assertEquals(
+            EntryMutationResult.RefundExceedsCredit(5_000L),
+            repository.addRefund(customerId, 6_000L, entryDate),
+        )
+
+        // 50 TL para iadesi kabul edilmeli -> DEBT türü, vadesiz, "Para iadesi" notlu, bakiye 0
+        val refundResult = repository.addRefund(customerId, 5_000L, entryDate, "Elden")
+        assertTrue(refundResult is EntryMutationResult.Success)
+        val refundId = (refundResult as EntryMutationResult.Success).entryId
+        assertEquals(0L, repository.getCustomerBalanceKurus(customerId))
+
+        val savedRefund = repository.observeCustomerEntries(customerId).first().first { it.id == refundId }
+        assertEquals(LedgerEntryType.DEBT, savedRefund.entryType)
+        assertEquals(null, savedRefund.dueDateMillis)
+        assertEquals("Para iadesi - Elden", savedRefund.note)
+
+        // Para iadesi kaydına Düzeltme reddedilmeli; İptal Et izin vermeli
+        assertEquals(
+            CorrectionResult.CannotCorrectRefund,
+            repository.correctEntry(
+                originalEntryId = refundId,
+                newEntryType = LedgerEntryType.DEBT,
+                newAmountKurus = 2_000L,
+                newEntryDateMillis = entryDate,
+            ),
+        )
+        assertTrue(repository.reverseEntry(refundId, "İade iptali") is EntryMutationResult.Success)
+        assertEquals(-5_000L, repository.getCustomerBalanceKurus(customerId))
+
+        db.close()
+    }
 }

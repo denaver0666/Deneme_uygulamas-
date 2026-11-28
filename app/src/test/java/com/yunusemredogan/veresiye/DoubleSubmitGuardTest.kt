@@ -236,6 +236,23 @@ class DoubleSubmitGuardTest {
             nowMillis: Long,
         ): EntryMutationResult = EntryMutationResult.Success(11L)
 
+        override suspend fun addPaymentCappedToCurrentDebt(
+            customerId: Long,
+            tenderedAmountKurus: Long,
+            entryDateMillis: Long,
+            note: String?,
+            nowMillis: Long,
+        ): com.yunusemredogan.veresiye.domain.model.CappedPaymentResult =
+            com.yunusemredogan.veresiye.domain.model.CappedPaymentResult.NoDebtToPay
+
+        override suspend fun addRefund(
+            customerId: Long,
+            amountKurus: Long,
+            entryDateMillis: Long,
+            note: String?,
+            nowMillis: Long,
+        ): EntryMutationResult = EntryMutationResult.NoCreditToRefund
+
         override suspend fun reverseEntry(
             entryId: Long,
             reasonNote: String?,

@@ -6,15 +6,19 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.DateValidationError
 import com.yunusemredogan.veresiye.domain.logic.DateValidationResult
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.logic.MoneyParseError
 import com.yunusemredogan.veresiye.domain.logic.MoneyParseResult
+import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
 import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
 import com.yunusemredogan.veresiye.domain.logic.TurkishMoneyParser
+import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
+import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
@@ -25,11 +29,13 @@ import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.ValidationReason
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialogState
+import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,6 +45,7 @@ import kotlin.math.abs
 sealed interface EntryFormMode {
     data object AddDebt : EntryFormMode
     data object AddPayment : EntryFormMode
+    data class AddRefund(val maxRefundableKurus: Long) : EntryFormMode
     data class Correct(val originalEntryId: Long) : EntryFormMode
 }
 
@@ -51,27 +58,46 @@ data class EntryFormDialogState(
     val note: String = "",
     val reversalReason: String = "",
     @StringRes val amountErrorRes: Int? = null,
+    val amountErrorArg: String? = null,
     @StringRes val dateErrorRes: Int? = null,
+    @StringRes val submitErrorRes: Int? = null,
     val showEntryDatePicker: Boolean = false,
     val showDueDatePicker: Boolean = false,
     val isSubmitting: Boolean = false,
 )
 
+data class OverpaymentDialogState(
+    val enteredAmountKurus: Long,
+    val currentDebtKurus: Long,
+    val entryDateUtcMillis: Long,
+    val note: String,
+    @StringRes val submitErrorRes: Int? = null,
+    val isSubmitting: Boolean = false,
+) {
+    val canReturnChange: Boolean
+        get() = currentDebtKurus > 0L
+
+    val excessAmountKurus: Long
+        get() = (enteredAmountKurus - currentDebtKurus).coerceAtLeast(0L)
+}
+
 data class ReversalDialogState(
     val targetEntry: LedgerEntry,
     val reason: String = "",
+    @StringRes val submitErrorRes: Int? = null,
     val isSubmitting: Boolean = false,
 )
 
 data class ArchiveDialogState(
     val customerName: String,
     val isUnarchive: Boolean,
+    @StringRes val submitErrorRes: Int? = null,
     val isSubmitting: Boolean = false,
 )
 
 data class DetailSnackbarMessage(
     @StringRes val messageRes: Int,
-    val formattedArg: String? = null,
+    val formattedArgs: List<String> = emptyList(),
 )
 
 data class CustomerDetailUiState(
@@ -81,16 +107,20 @@ data class CustomerDetailUiState(
     val entries: List<LedgerEntry> = emptyList(),
     val reversedEntryIds: Set<Long> = emptySet(),
     val entryDialog: EntryFormDialogState? = null,
+    val overpaymentDialog: OverpaymentDialogState? = null,
     val reversalDialog: ReversalDialogState? = null,
     val editCustomerDialog: CustomerFormDialogState? = null,
+    val duplicateEditWarning: DuplicateCustomerWarningState? = null,
     val archiveDialog: ArchiveDialogState? = null,
     val snackbarMessage: DetailSnackbarMessage? = null,
 )
 
 private data class CustomerDetailDialogs(
     val entryDialog: EntryFormDialogState? = null,
+    val overpaymentDialog: OverpaymentDialogState? = null,
     val reversalDialog: ReversalDialogState? = null,
     val editCustomerDialog: CustomerFormDialogState? = null,
+    val duplicateEditWarning: DuplicateCustomerWarningState? = null,
     val archiveDialog: ArchiveDialogState? = null,
     val snackbarMessage: DetailSnackbarMessage? = null,
 )
@@ -105,12 +135,22 @@ class CustomerDetailViewModel(
     private val dialogs = MutableStateFlow(CustomerDetailDialogs())
     private val mutationSubmitter = SingleFlightSubmitter()
 
+    @Volatile
+    private var latestBalanceKurus: Long = 0L
+
+    @Volatile
+    private var latestAllCustomers: List<Customer> = emptyList()
+
     val uiState: StateFlow<CustomerDetailUiState> = combine(
         repository.observeCustomer(customerId),
         repository.observeCustomerEntries(customerId),
+        repository.observeCustomersWithBalance(includeArchived = true).onEach { list ->
+            latestAllCustomers = list.map { it.customer }
+        },
         dialogs,
-    ) { customer, entries, dialogState ->
+    ) { customer, entries, _, dialogState ->
         val balance = BalanceCalculator.calculateCustomerBalanceKurus(entries)
+        latestBalanceKurus = balance
         val reversedIds = entries.mapNotNull { it.reversesEntryId }.toSet()
 
         CustomerDetailUiState(
@@ -120,14 +160,16 @@ class CustomerDetailViewModel(
             entries = entries,
             reversedEntryIds = reversedIds,
             entryDialog = dialogState.entryDialog,
+            overpaymentDialog = dialogState.overpaymentDialog,
             reversalDialog = dialogState.reversalDialog,
             editCustomerDialog = dialogState.editCustomerDialog,
+            duplicateEditWarning = dialogState.duplicateEditWarning,
             archiveDialog = dialogState.archiveDialog,
             snackbarMessage = dialogState.snackbarMessage,
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
+        started = SharingStarted.Eagerly,
         initialValue = CustomerDetailUiState(),
     )
 
@@ -138,7 +180,7 @@ class CustomerDetailViewModel(
         )
     }
 
-    // --- Borç / Tahsilat / Düzeltme Formu ---
+    // --- Borç / Tahsilat / Para İadesi / Düzeltme Formu ---
 
     fun openAddDebtDialog() {
         val today = currentTodayUtcMidnightMillis()
@@ -149,6 +191,7 @@ class CustomerDetailViewModel(
                     entryType = LedgerEntryType.DEBT,
                     entryDateUtcMillis = today,
                 ),
+                overpaymentDialog = null,
             )
         }
     }
@@ -162,12 +205,32 @@ class CustomerDetailViewModel(
                     entryType = LedgerEntryType.PAYMENT,
                     entryDateUtcMillis = today,
                 ),
+                overpaymentDialog = null,
+            )
+        }
+    }
+
+    fun openAddRefundDialog() {
+        val creditKurus = (-latestBalanceKurus).coerceAtLeast(0L)
+        if (creditKurus <= 0L) return
+        val today = currentTodayUtcMidnightMillis()
+        dialogs.update {
+            it.copy(
+                entryDialog = EntryFormDialogState(
+                    mode = EntryFormMode.AddRefund(maxRefundableKurus = creditKurus),
+                    entryType = LedgerEntryType.DEBT,
+                    entryDateUtcMillis = today,
+                    dueDateUtcMillis = null,
+                ),
+                overpaymentDialog = null,
             )
         }
     }
 
     fun openCorrectEntryDialog(entry: LedgerEntry) {
         if (entry.entryType == LedgerEntryType.REVERSAL) return
+        // Para iadesi kaydı düzeltilemez; yalnızca iptal edilebilir.
+        if (RefundEntryRules.isRefundEntry(entry)) return
         val initialType = entry.entryType
         val positiveKurus = abs(entry.signedAmountKurus)
         val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(entry.entryDateMillis)
@@ -184,6 +247,7 @@ class CustomerDetailViewModel(
                     note = entry.note.orEmpty(),
                     reversalReason = "",
                 ),
+                overpaymentDialog = null,
             )
         }
     }
@@ -191,7 +255,7 @@ class CustomerDetailViewModel(
     fun dismissEntryDialog() {
         val current = dialogs.value.entryDialog ?: return
         if (current.isSubmitting) return
-        dialogs.update { it.copy(entryDialog = null) }
+        dialogs.update { it.copy(entryDialog = null, overpaymentDialog = null) }
     }
 
     fun onEntryTypeChange(newType: LedgerEntryType) {
@@ -204,6 +268,7 @@ class CustomerDetailViewModel(
                     entryType = newType,
                     dueDateUtcMillis = if (newType == LedgerEntryType.DEBT) dialog.dueDateUtcMillis else null,
                     dateErrorRes = null,
+                    submitErrorRes = null,
                 ),
             )
         }
@@ -216,6 +281,8 @@ class CustomerDetailViewModel(
                 entryDialog = dialog.copy(
                     amountInput = input,
                     amountErrorRes = null,
+                    amountErrorArg = null,
+                    submitErrorRes = null,
                 ),
             )
         }
@@ -224,14 +291,14 @@ class CustomerDetailViewModel(
     fun onNoteInputChange(note: String) {
         dialogs.update { state ->
             val dialog = state.entryDialog ?: return@update state
-            state.copy(entryDialog = dialog.copy(note = note))
+            state.copy(entryDialog = dialog.copy(note = note, submitErrorRes = null))
         }
     }
 
     fun onCorrectionReasonChange(reason: String) {
         dialogs.update { state ->
             val dialog = state.entryDialog ?: return@update state
-            state.copy(entryDialog = dialog.copy(reversalReason = reason))
+            state.copy(entryDialog = dialog.copy(reversalReason = reason, submitErrorRes = null))
         }
     }
 
@@ -254,12 +321,15 @@ class CustomerDetailViewModel(
         val today = currentTodayUtcMidnightMillis()
         dialogs.update { state ->
             val dialog = state.entryDialog ?: return@update state
-            val effectiveDue = if (dialog.entryType == LedgerEntryType.DEBT) dialog.dueDateUtcMillis else null
+            val supportsDueDate = dialog.mode !is EntryFormMode.AddRefund &&
+                dialog.entryType == LedgerEntryType.DEBT
+            val effectiveDue = if (supportsDueDate) dialog.dueDateUtcMillis else null
             val dateError = validateDateErrorRes(normalized, effectiveDue, today)
             state.copy(
                 entryDialog = dialog.copy(
                     entryDateUtcMillis = normalized,
                     dateErrorRes = dateError,
+                    submitErrorRes = null,
                     showEntryDatePicker = false,
                 ),
             )
@@ -269,7 +339,9 @@ class CustomerDetailViewModel(
     fun openDueDatePicker() {
         dialogs.update { state ->
             val dialog = state.entryDialog ?: return@update state
-            if (dialog.entryType != LedgerEntryType.DEBT) return@update state
+            if (dialog.mode is EntryFormMode.AddRefund || dialog.entryType != LedgerEntryType.DEBT) {
+                return@update state
+            }
             state.copy(entryDialog = dialog.copy(showDueDatePicker = true))
         }
     }
@@ -291,6 +363,7 @@ class CustomerDetailViewModel(
                 entryDialog = dialog.copy(
                     dueDateUtcMillis = normalizedDue,
                     dateErrorRes = dateError,
+                    submitErrorRes = null,
                     showDueDatePicker = false,
                 ),
             )
@@ -306,6 +379,7 @@ class CustomerDetailViewModel(
                 entryDialog = dialog.copy(
                     dueDateUtcMillis = null,
                     dateErrorRes = dateError,
+                    submitErrorRes = null,
                 ),
             )
         }
@@ -319,7 +393,13 @@ class CustomerDetailViewModel(
             is MoneyParseResult.Invalid -> {
                 dialogs.update { state ->
                     val current = state.entryDialog ?: return@update state
-                    state.copy(entryDialog = current.copy(amountErrorRes = mapMoneyErrorRes(result.error)))
+                    state.copy(
+                        entryDialog = current.copy(
+                            amountErrorRes = mapMoneyErrorRes(result.error),
+                            amountErrorArg = null,
+                            submitErrorRes = null,
+                        ),
+                    )
                 }
                 return
             }
@@ -327,12 +407,14 @@ class CustomerDetailViewModel(
 
         val nowMillis = nowProvider()
         val todayUtcMidnight = LedgerDateUtil.todayUtcMidnightMillis(nowMillis, timeZoneProvider())
-        val effectiveDueDate = if (dialog.entryType == LedgerEntryType.DEBT) dialog.dueDateUtcMillis else null
+        val supportsDueDate = dialog.mode !is EntryFormMode.AddRefund &&
+            dialog.entryType == LedgerEntryType.DEBT
+        val effectiveDueDate = if (supportsDueDate) dialog.dueDateUtcMillis else null
         val dateErrorRes = validateDateErrorRes(dialog.entryDateUtcMillis, effectiveDueDate, todayUtcMidnight)
         if (dateErrorRes != null) {
             dialogs.update { state ->
                 val current = state.entryDialog ?: return@update state
-                state.copy(entryDialog = current.copy(dateErrorRes = dateErrorRes))
+                state.copy(entryDialog = current.copy(dateErrorRes = dateErrorRes, submitErrorRes = null))
             }
             return
         }
@@ -340,57 +422,292 @@ class CustomerDetailViewModel(
         val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(dialog.entryDateUtcMillis)
         val normalizedDueDate = effectiveDueDate?.let { LedgerDateUtil.normalizePickerUtcMillis(it) }
 
+        when (val mode = dialog.mode) {
+            EntryFormMode.AddDebt -> {
+                executeAddDebt(
+                    amountKurus = parsedAmount,
+                    entryDateMillis = normalizedEntryDate,
+                    dueDateMillis = normalizedDueDate,
+                    note = dialog.note,
+                    nowMillis = nowMillis,
+                )
+            }
+            EntryFormMode.AddPayment -> {
+                val currentBalance = latestBalanceKurus
+                val isOverpayment = currentBalance <= 0L || parsedAmount > currentBalance
+                if (isOverpayment) {
+                    dialogs.update { state ->
+                        state.copy(
+                            overpaymentDialog = OverpaymentDialogState(
+                                enteredAmountKurus = parsedAmount,
+                                currentDebtKurus = currentBalance.coerceAtLeast(0L),
+                                entryDateUtcMillis = normalizedEntryDate,
+                                note = dialog.note,
+                            ),
+                        )
+                    }
+                    return
+                }
+                executeAddPayment(
+                    amountKurus = parsedAmount,
+                    entryDateMillis = normalizedEntryDate,
+                    note = dialog.note,
+                    nowMillis = nowMillis,
+                )
+            }
+            is EntryFormMode.AddRefund -> {
+                val currentCredit = (-latestBalanceKurus).coerceAtLeast(0L)
+                if (currentCredit <= 0L) {
+                    dialogs.update { state ->
+                        val current = state.entryDialog ?: return@update state
+                        state.copy(
+                            entryDialog = current.copy(
+                                amountErrorRes = R.string.error_refund_no_credit,
+                                amountErrorArg = null,
+                                submitErrorRes = null,
+                            ),
+                        )
+                    }
+                    return
+                }
+                if (parsedAmount > currentCredit) {
+                    dialogs.update { state ->
+                        val current = state.entryDialog ?: return@update state
+                        state.copy(
+                            entryDialog = current.copy(
+                                amountErrorRes = R.string.error_refund_exceeds_credit,
+                                amountErrorArg = BalanceCalculator.formatKurusAsTurkishLira(currentCredit),
+                                submitErrorRes = null,
+                            ),
+                        )
+                    }
+                    return
+                }
+                executeAddRefund(
+                    amountKurus = parsedAmount,
+                    entryDateMillis = normalizedEntryDate,
+                    note = dialog.note,
+                    nowMillis = nowMillis,
+                )
+            }
+            is EntryFormMode.Correct -> {
+                executeCorrectEntry(
+                    originalEntryId = mode.originalEntryId,
+                    newEntryType = dialog.entryType,
+                    newAmountKurus = parsedAmount,
+                    newEntryDateMillis = normalizedEntryDate,
+                    newDueDateMillis = normalizedDueDate,
+                    newNote = dialog.note,
+                    reversalNote = dialog.reversalReason,
+                    nowMillis = nowMillis,
+                )
+            }
+        }
+    }
+
+    // --- Fazla Tahsilat Karar Penceresi ---
+
+    fun dismissOverpaymentDialog() {
+        val current = dialogs.value.overpaymentDialog ?: return
+        if (current.isSubmitting) return
+        // Vazgeç, tutarı düzelteyim: onay penceresi kapanır, tahsilat formu açık kalır.
+        dialogs.update { it.copy(overpaymentDialog = null) }
+    }
+
+    fun confirmOverpaymentKeepCredit() {
+        val overpay = dialogs.value.overpaymentDialog ?: return
+        val nowMillis = nowProvider()
+
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            when (val mode = dialog.mode) {
-                EntryFormMode.AddDebt -> {
-                    val attempt = mutationSubmitter.runIfIdle {
-                        setEntryDialogSubmitting(true)
-                        repository.addDebt(
-                            customerId = customerId,
-                            amountKurus = parsedAmount,
-                            entryDateMillis = normalizedEntryDate,
-                            dueDateMillis = normalizedDueDate,
-                            note = dialog.note,
-                            nowMillis = nowMillis,
-                        )
-                    }
-                    if (attempt is SubmitAttempt.Executed) {
-                        handleEntryMutationResult(attempt.value, R.string.msg_debt_added)
-                    }
+            val attempt = mutationSubmitter.runIfIdle {
+                setOverpaymentSubmitting(true)
+                runCatchingSafe {
+                    repository.addPayment(
+                        customerId = customerId,
+                        amountKurus = overpay.enteredAmountKurus,
+                        entryDateMillis = overpay.entryDateUtcMillis,
+                        note = overpay.note,
+                        nowMillis = nowMillis,
+                    )
                 }
-                EntryFormMode.AddPayment -> {
-                    val attempt = mutationSubmitter.runIfIdle {
-                        setEntryDialogSubmitting(true)
-                        repository.addPayment(
-                            customerId = customerId,
-                            amountKurus = parsedAmount,
-                            entryDateMillis = normalizedEntryDate,
-                            note = dialog.note,
-                            nowMillis = nowMillis,
-                        )
-                    }
-                    if (attempt is SubmitAttempt.Executed) {
-                        handleEntryMutationResult(attempt.value, R.string.msg_payment_added)
-                    }
+            }
+
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { result ->
+                        handleEntryMutationResult(result, R.string.msg_payment_added)
+                    },
+                    onFailure = {
+                        dialogs.update { state ->
+                            state.copy(
+                                overpaymentDialog = state.overpaymentDialog?.copy(
+                                    isSubmitting = false,
+                                    submitErrorRes = R.string.error_database_write_failed,
+                                ),
+                                entryDialog = state.entryDialog?.copy(isSubmitting = false),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun confirmOverpaymentReturnChange() {
+        val overpay = dialogs.value.overpaymentDialog ?: return
+        if (!overpay.canReturnChange) return
+        val nowMillis = nowProvider()
+
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                setOverpaymentSubmitting(true)
+                runCatchingSafe {
+                    repository.addPaymentCappedToCurrentDebt(
+                        customerId = customerId,
+                        tenderedAmountKurus = overpay.enteredAmountKurus,
+                        entryDateMillis = overpay.entryDateUtcMillis,
+                        note = overpay.note,
+                        nowMillis = nowMillis,
+                    )
                 }
-                is EntryFormMode.Correct -> {
-                    val attempt = mutationSubmitter.runIfIdle {
-                        setEntryDialogSubmitting(true)
-                        repository.correctEntry(
-                            originalEntryId = mode.originalEntryId,
-                            newEntryType = dialog.entryType,
-                            newAmountKurus = parsedAmount,
-                            newEntryDateMillis = normalizedEntryDate,
-                            newDueDateMillis = normalizedDueDate,
-                            newNote = dialog.note,
-                            reversalNote = dialog.reversalReason,
-                            nowMillis = nowMillis,
-                        )
-                    }
-                    if (attempt is SubmitAttempt.Executed) {
-                        handleCorrectionResult(attempt.value)
-                    }
+            }
+
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { result -> handleCappedPaymentResult(result) },
+                    onFailure = {
+                        dialogs.update { state ->
+                            state.copy(
+                                overpaymentDialog = state.overpaymentDialog?.copy(
+                                    isSubmitting = false,
+                                    submitErrorRes = R.string.error_database_write_failed,
+                                ),
+                                entryDialog = state.entryDialog?.copy(isSubmitting = false),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun executeAddDebt(
+        amountKurus: Long,
+        entryDateMillis: Long,
+        dueDateMillis: Long?,
+        note: String,
+        nowMillis: Long,
+    ) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                setEntryDialogSubmitting(true)
+                runCatchingSafe {
+                    repository.addDebt(
+                        customerId = customerId,
+                        amountKurus = amountKurus,
+                        entryDateMillis = entryDateMillis,
+                        dueDateMillis = dueDateMillis,
+                        note = note,
+                        nowMillis = nowMillis,
+                    )
                 }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { handleEntryMutationResult(it, R.string.msg_debt_added) },
+                    onFailure = { showEntryFormDatabaseError() },
+                )
+            }
+        }
+    }
+
+    private fun executeAddPayment(
+        amountKurus: Long,
+        entryDateMillis: Long,
+        note: String,
+        nowMillis: Long,
+    ) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                setEntryDialogSubmitting(true)
+                runCatchingSafe {
+                    repository.addPayment(
+                        customerId = customerId,
+                        amountKurus = amountKurus,
+                        entryDateMillis = entryDateMillis,
+                        note = note,
+                        nowMillis = nowMillis,
+                    )
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { handleEntryMutationResult(it, R.string.msg_payment_added) },
+                    onFailure = { showEntryFormDatabaseError() },
+                )
+            }
+        }
+    }
+
+    private fun executeAddRefund(
+        amountKurus: Long,
+        entryDateMillis: Long,
+        note: String,
+        nowMillis: Long,
+    ) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                setEntryDialogSubmitting(true)
+                runCatchingSafe {
+                    repository.addRefund(
+                        customerId = customerId,
+                        amountKurus = amountKurus,
+                        entryDateMillis = entryDateMillis,
+                        note = note,
+                        nowMillis = nowMillis,
+                    )
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { handleEntryMutationResult(it, R.string.msg_refund_added) },
+                    onFailure = { showEntryFormDatabaseError() },
+                )
+            }
+        }
+    }
+
+    private fun executeCorrectEntry(
+        originalEntryId: Long,
+        newEntryType: LedgerEntryType,
+        newAmountKurus: Long,
+        newEntryDateMillis: Long,
+        newDueDateMillis: Long?,
+        newNote: String,
+        reversalNote: String,
+        nowMillis: Long,
+    ) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                setEntryDialogSubmitting(true)
+                runCatchingSafe {
+                    repository.correctEntry(
+                        originalEntryId = originalEntryId,
+                        newEntryType = newEntryType,
+                        newAmountKurus = newAmountKurus,
+                        newEntryDateMillis = newEntryDateMillis,
+                        newDueDateMillis = newDueDateMillis,
+                        newNote = newNote,
+                        reversalNote = reversalNote,
+                        nowMillis = nowMillis,
+                    )
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { handleCorrectionResult(it) },
+                    onFailure = { showEntryFormDatabaseError() },
+                )
             }
         }
     }
@@ -402,9 +719,114 @@ class CustomerDetailViewModel(
                 entryDialog = current.copy(
                     isSubmitting = isSubmitting,
                     amountErrorRes = null,
+                    amountErrorArg = null,
                     dateErrorRes = null,
+                    submitErrorRes = null,
                 ),
             )
+        }
+    }
+
+    private fun setOverpaymentSubmitting(isSubmitting: Boolean) {
+        dialogs.update { state ->
+            state.copy(
+                overpaymentDialog = state.overpaymentDialog?.copy(
+                    isSubmitting = isSubmitting,
+                    submitErrorRes = null,
+                ),
+                entryDialog = state.entryDialog?.copy(isSubmitting = isSubmitting),
+            )
+        }
+    }
+
+    private fun showEntryFormDatabaseError() {
+        dialogs.update { state ->
+            state.copy(
+                entryDialog = state.entryDialog?.copy(
+                    isSubmitting = false,
+                    submitErrorRes = R.string.error_database_write_failed,
+                ),
+                overpaymentDialog = null,
+            )
+        }
+    }
+
+    private fun handleCappedPaymentResult(result: CappedPaymentResult) {
+        when (result) {
+            is CappedPaymentResult.Success -> {
+                val message = if (result.changeReturnedKurus > 0L) {
+                    DetailSnackbarMessage(
+                        messageRes = R.string.msg_payment_capped_with_change,
+                        formattedArgs = listOf(
+                            BalanceCalculator.formatKurusAsTurkishLira(result.recordedAmountKurus),
+                            BalanceCalculator.formatKurusAsTurkishLira(result.changeReturnedKurus),
+                        ),
+                    )
+                } else {
+                    DetailSnackbarMessage(R.string.msg_payment_added)
+                }
+                dialogs.update {
+                    it.copy(
+                        entryDialog = null,
+                        overpaymentDialog = null,
+                        snackbarMessage = message,
+                    )
+                }
+            }
+            is CappedPaymentResult.ValidationError -> {
+                dialogs.update { state ->
+                    val current = state.entryDialog
+                    val updatedEntry = current?.let {
+                        when (result.reason) {
+                            ValidationReason.ENTRY_DATE_IN_FUTURE -> it.copy(
+                                isSubmitting = false,
+                                dateErrorRes = R.string.error_entry_date_future,
+                            )
+                            ValidationReason.DUE_DATE_BEFORE_ENTRY_DATE -> it.copy(
+                                isSubmitting = false,
+                                dateErrorRes = R.string.error_due_date_before_entry,
+                            )
+                            else -> it.copy(
+                                isSubmitting = false,
+                                amountErrorRes = R.string.error_amount_zero,
+                            )
+                        }
+                    }
+                    state.copy(
+                        overpaymentDialog = null,
+                        entryDialog = updatedEntry,
+                    )
+                }
+            }
+            CappedPaymentResult.NoDebtToPay -> {
+                dialogs.update { state ->
+                    state.copy(
+                        overpaymentDialog = null,
+                        entryDialog = state.entryDialog?.copy(
+                            isSubmitting = false,
+                            submitErrorRes = R.string.error_no_debt_to_pay,
+                        ),
+                    )
+                }
+            }
+            CappedPaymentResult.CustomerArchived -> {
+                dialogs.update {
+                    it.copy(
+                        entryDialog = null,
+                        overpaymentDialog = null,
+                        snackbarMessage = DetailSnackbarMessage(R.string.error_customer_archived),
+                    )
+                }
+            }
+            CappedPaymentResult.CustomerNotFound -> {
+                dialogs.update {
+                    it.copy(
+                        entryDialog = null,
+                        overpaymentDialog = null,
+                        snackbarMessage = DetailSnackbarMessage(R.string.error_customer_not_found),
+                    )
+                }
+            }
         }
     }
 
@@ -417,6 +839,7 @@ class CustomerDetailViewModel(
                 dialogs.update {
                     it.copy(
                         entryDialog = null,
+                        overpaymentDialog = null,
                         snackbarMessage = DetailSnackbarMessage(successMessageRes),
                     )
                 }
@@ -438,13 +861,40 @@ class CustomerDetailViewModel(
                             amountErrorRes = R.string.error_amount_zero,
                         )
                     }
-                    state.copy(entryDialog = updated)
+                    state.copy(entryDialog = updated, overpaymentDialog = null)
+                }
+            }
+            EntryMutationResult.NoCreditToRefund -> {
+                dialogs.update { state ->
+                    val current = state.entryDialog ?: return@update state
+                    state.copy(
+                        entryDialog = current.copy(
+                            isSubmitting = false,
+                            amountErrorRes = R.string.error_refund_no_credit,
+                            amountErrorArg = null,
+                        ),
+                        overpaymentDialog = null,
+                    )
+                }
+            }
+            is EntryMutationResult.RefundExceedsCredit -> {
+                dialogs.update { state ->
+                    val current = state.entryDialog ?: return@update state
+                    state.copy(
+                        entryDialog = current.copy(
+                            isSubmitting = false,
+                            amountErrorRes = R.string.error_refund_exceeds_credit,
+                            amountErrorArg = BalanceCalculator.formatKurusAsTurkishLira(result.maxRefundableKurus),
+                        ),
+                        overpaymentDialog = null,
+                    )
                 }
             }
             EntryMutationResult.CustomerArchived -> {
                 dialogs.update {
                     it.copy(
                         entryDialog = null,
+                        overpaymentDialog = null,
                         snackbarMessage = DetailSnackbarMessage(R.string.error_customer_archived),
                     )
                 }
@@ -453,6 +903,7 @@ class CustomerDetailViewModel(
                 dialogs.update {
                     it.copy(
                         entryDialog = null,
+                        overpaymentDialog = null,
                         snackbarMessage = DetailSnackbarMessage(R.string.error_customer_not_found),
                     )
                 }
@@ -461,6 +912,7 @@ class CustomerDetailViewModel(
                 dialogs.update {
                     it.copy(
                         entryDialog = null,
+                        overpaymentDialog = null,
                         snackbarMessage = DetailSnackbarMessage(R.string.error_entry_not_found),
                     )
                 }
@@ -469,6 +921,7 @@ class CustomerDetailViewModel(
                 dialogs.update {
                     it.copy(
                         entryDialog = null,
+                        overpaymentDialog = null,
                         snackbarMessage = DetailSnackbarMessage(R.string.error_cannot_reverse_reversal),
                     )
                 }
@@ -477,6 +930,7 @@ class CustomerDetailViewModel(
                 dialogs.update {
                     it.copy(
                         entryDialog = null,
+                        overpaymentDialog = null,
                         snackbarMessage = DetailSnackbarMessage(R.string.error_already_reversed),
                     )
                 }
@@ -512,6 +966,14 @@ class CustomerDetailViewModel(
                         )
                     }
                     state.copy(entryDialog = updated)
+                }
+            }
+            CorrectionResult.CannotCorrectRefund -> {
+                dialogs.update {
+                    it.copy(
+                        entryDialog = null,
+                        snackbarMessage = DetailSnackbarMessage(R.string.error_cannot_correct_refund),
+                    )
                 }
             }
             CorrectionResult.CustomerArchived -> {
@@ -575,7 +1037,7 @@ class CustomerDetailViewModel(
     fun onReversalReasonChange(reason: String) {
         dialogs.update { state ->
             val current = state.reversalDialog ?: return@update state
-            state.copy(reversalDialog = current.copy(reason = reason))
+            state.copy(reversalDialog = current.copy(reason = reason, submitErrorRes = null))
         }
     }
 
@@ -587,36 +1049,55 @@ class CustomerDetailViewModel(
             val attempt = mutationSubmitter.runIfIdle {
                 dialogs.update { state ->
                     val current = state.reversalDialog ?: return@update state
-                    state.copy(reversalDialog = current.copy(isSubmitting = true))
+                    state.copy(reversalDialog = current.copy(isSubmitting = true, submitErrorRes = null))
                 }
-                repository.reverseEntry(
-                    entryId = dialog.targetEntry.id,
-                    reasonNote = dialog.reason,
-                    nowMillis = nowMillis,
-                )
+                runCatchingSafe {
+                    repository.reverseEntry(
+                        entryId = dialog.targetEntry.id,
+                        reasonNote = dialog.reason,
+                        nowMillis = nowMillis,
+                    )
+                }
             }
 
             if (attempt is SubmitAttempt.Executed) {
-                val messageRes = when (attempt.value) {
-                    is EntryMutationResult.Success -> R.string.msg_entry_reversed
-                    EntryMutationResult.CannotReverseReversal -> R.string.error_cannot_reverse_reversal
-                    EntryMutationResult.AlreadyReversed -> R.string.error_already_reversed
-                    EntryMutationResult.CustomerArchived -> R.string.error_customer_archived
-                    EntryMutationResult.EntryNotFound -> R.string.error_entry_not_found
-                    EntryMutationResult.CustomerNotFound -> R.string.error_customer_not_found
-                    is EntryMutationResult.ValidationError -> R.string.error_generic_operation
-                }
-                dialogs.update {
-                    it.copy(
-                        reversalDialog = null,
-                        snackbarMessage = DetailSnackbarMessage(messageRes),
-                    )
-                }
+                attempt.value.fold(
+                    onSuccess = { result ->
+                        val messageRes = when (result) {
+                            is EntryMutationResult.Success -> R.string.msg_entry_reversed
+                            EntryMutationResult.CannotReverseReversal -> R.string.error_cannot_reverse_reversal
+                            EntryMutationResult.AlreadyReversed -> R.string.error_already_reversed
+                            EntryMutationResult.CustomerArchived -> R.string.error_customer_archived
+                            EntryMutationResult.EntryNotFound -> R.string.error_entry_not_found
+                            EntryMutationResult.CustomerNotFound -> R.string.error_customer_not_found
+                            EntryMutationResult.NoCreditToRefund,
+                            is EntryMutationResult.RefundExceedsCredit,
+                            is EntryMutationResult.ValidationError,
+                            -> R.string.error_generic_operation
+                        }
+                        dialogs.update {
+                            it.copy(
+                                reversalDialog = null,
+                                snackbarMessage = DetailSnackbarMessage(messageRes),
+                            )
+                        }
+                    },
+                    onFailure = {
+                        dialogs.update { state ->
+                            state.copy(
+                                reversalDialog = state.reversalDialog?.copy(
+                                    isSubmitting = false,
+                                    submitErrorRes = R.string.error_database_write_failed,
+                                ),
+                            )
+                        }
+                    },
+                )
             }
         }
     }
 
-    // --- Müşteri Düzenleme ---
+    // --- Müşteri Düzenleme (Çakışan İsim Kontrolü + Hata Yakalama) ---
 
     fun openEditCustomerDialog() {
         val customer = uiState.value.customer ?: return
@@ -626,6 +1107,7 @@ class CustomerDetailViewModel(
                     name = customer.name,
                     phone = customer.phone.orEmpty(),
                 ),
+                duplicateEditWarning = null,
             )
         }
     }
@@ -633,24 +1115,39 @@ class CustomerDetailViewModel(
     fun dismissEditCustomerDialog() {
         val current = dialogs.value.editCustomerDialog ?: return
         if (current.isSubmitting) return
-        dialogs.update { it.copy(editCustomerDialog = null) }
+        dialogs.update { it.copy(editCustomerDialog = null, duplicateEditWarning = null) }
     }
 
     fun onEditCustomerNameChange(name: String) {
         dialogs.update { state ->
             val current = state.editCustomerDialog ?: return@update state
-            state.copy(editCustomerDialog = current.copy(name = name, nameErrorRes = null))
+            state.copy(
+                editCustomerDialog = current.copy(
+                    name = name,
+                    nameErrorRes = null,
+                    submitErrorRes = null,
+                ),
+            )
         }
     }
 
     fun onEditCustomerPhoneChange(phone: String) {
         dialogs.update { state ->
             val current = state.editCustomerDialog ?: return@update state
-            state.copy(editCustomerDialog = current.copy(phone = phone))
+            state.copy(editCustomerDialog = current.copy(phone = phone, submitErrorRes = null))
         }
     }
 
-    fun saveCustomerEdit() {
+    fun dismissDuplicateEditWarning() {
+        dialogs.update { it.copy(duplicateEditWarning = null) }
+    }
+
+    fun confirmDuplicateEditCustomer() {
+        dialogs.update { it.copy(duplicateEditWarning = null) }
+        saveCustomerEdit(forceDuplicate = true)
+    }
+
+    fun saveCustomerEdit(forceDuplicate: Boolean = false) {
         val dialog = dialogs.value.editCustomerDialog ?: return
         val cleanName = BalanceCalculator.normalizeCustomerName(dialog.name)
         if (cleanName == null) {
@@ -661,51 +1158,96 @@ class CustomerDetailViewModel(
             return
         }
 
+        if (!forceDuplicate) {
+            val duplicates = CustomerListRules.findDuplicateNameMatches(
+                allCustomers = latestAllCustomers,
+                candidateName = cleanName,
+                excludeCustomerId = customerId,
+            )
+            if (duplicates.isNotEmpty()) {
+                dialogs.update {
+                    it.copy(
+                        duplicateEditWarning = DuplicateCustomerWarningState(
+                            candidateName = cleanName,
+                            hasActiveMatch = duplicates.any { match -> !match.isArchived },
+                            hasArchivedMatch = duplicates.any { match -> match.isArchived },
+                            isEditMode = true,
+                        ),
+                    )
+                }
+                return
+            }
+        }
+
         val nowMillis = nowProvider()
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val attempt = mutationSubmitter.runIfIdle {
                 dialogs.update { state ->
                     val current = state.editCustomerDialog ?: return@update state
-                    state.copy(editCustomerDialog = current.copy(isSubmitting = true, nameErrorRes = null))
+                    state.copy(
+                        editCustomerDialog = current.copy(
+                            isSubmitting = true,
+                            nameErrorRes = null,
+                            submitErrorRes = null,
+                        ),
+                    )
                 }
-                repository.updateCustomer(
-                    customerId = customerId,
-                    name = cleanName,
-                    phone = dialog.phone,
-                    nowMillis = nowMillis,
-                )
+                runCatchingSafe {
+                    repository.updateCustomer(
+                        customerId = customerId,
+                        name = cleanName,
+                        phone = dialog.phone,
+                        nowMillis = nowMillis,
+                    )
+                }
             }
 
             if (attempt is SubmitAttempt.Executed) {
-                when (attempt.value) {
-                    is CustomerMutationResult.Success -> {
-                        dialogs.update {
-                            it.copy(
-                                editCustomerDialog = null,
-                                snackbarMessage = DetailSnackbarMessage(R.string.msg_customer_updated),
-                            )
+                attempt.value.fold(
+                    onSuccess = { mutationResult ->
+                        when (mutationResult) {
+                            is CustomerMutationResult.Success -> {
+                                dialogs.update {
+                                    it.copy(
+                                        editCustomerDialog = null,
+                                        duplicateEditWarning = null,
+                                        snackbarMessage = DetailSnackbarMessage(R.string.msg_customer_updated),
+                                    )
+                                }
+                            }
+                            is CustomerMutationResult.ValidationError -> {
+                                dialogs.update { state ->
+                                    val current = state.editCustomerDialog ?: return@update state
+                                    state.copy(
+                                        editCustomerDialog = current.copy(
+                                            isSubmitting = false,
+                                            nameErrorRes = R.string.error_customer_name_blank,
+                                        ),
+                                    )
+                                }
+                            }
+                            CustomerMutationResult.CustomerNotFound -> {
+                                dialogs.update {
+                                    it.copy(
+                                        editCustomerDialog = null,
+                                        duplicateEditWarning = null,
+                                        snackbarMessage = DetailSnackbarMessage(R.string.error_customer_not_found),
+                                    )
+                                }
+                            }
                         }
-                    }
-                    is CustomerMutationResult.ValidationError -> {
+                    },
+                    onFailure = {
                         dialogs.update { state ->
-                            val current = state.editCustomerDialog ?: return@update state
                             state.copy(
-                                editCustomerDialog = current.copy(
+                                editCustomerDialog = state.editCustomerDialog?.copy(
                                     isSubmitting = false,
-                                    nameErrorRes = R.string.error_customer_name_blank,
+                                    submitErrorRes = R.string.error_database_write_failed,
                                 ),
                             )
                         }
-                    }
-                    CustomerMutationResult.CustomerNotFound -> {
-                        dialogs.update {
-                            it.copy(
-                                editCustomerDialog = null,
-                                snackbarMessage = DetailSnackbarMessage(R.string.error_customer_not_found),
-                            )
-                        }
-                    }
-                }
+                    },
+                )
             }
         }
     }
@@ -716,13 +1258,12 @@ class CustomerDetailViewModel(
         val state = uiState.value
         val customer = state.customer ?: return
 
-        // Bakiyesi sıfır olmayan müşteri için daha onay penceresi açmadan net uyarı göster
         if (!customer.isArchived && !BalanceCalculator.canArchiveCustomer(state.balanceKurus)) {
             dialogs.update {
                 it.copy(
                     snackbarMessage = DetailSnackbarMessage(
                         messageRes = R.string.error_archive_nonzero_balance,
-                        formattedArg = BalanceCalculator.formatKurusAsTurkishLira(state.balanceKurus),
+                        formattedArgs = listOf(BalanceCalculator.formatKurusAsTurkishLira(state.balanceKurus)),
                     ),
                 )
             }
@@ -753,36 +1294,64 @@ class CustomerDetailViewModel(
             if (dialog.isUnarchive) {
                 val attempt = mutationSubmitter.runIfIdle {
                     setArchiveSubmitting(true)
-                    repository.unarchiveCustomer(customerId, nowMillis)
+                    runCatchingSafe { repository.unarchiveCustomer(customerId, nowMillis) }
                 }
                 if (attempt is SubmitAttempt.Executed) {
-                    val msg = when (attempt.value) {
-                        UnarchiveCustomerResult.Unarchived,
-                        UnarchiveCustomerResult.AlreadyActive,
-                        -> DetailSnackbarMessage(R.string.msg_customer_unarchived)
-                        UnarchiveCustomerResult.CustomerNotFound ->
-                            DetailSnackbarMessage(R.string.error_customer_not_found)
-                    }
-                    dialogs.update { it.copy(archiveDialog = null, snackbarMessage = msg) }
+                    attempt.value.fold(
+                        onSuccess = { res ->
+                            val msg = when (res) {
+                                UnarchiveCustomerResult.Unarchived,
+                                UnarchiveCustomerResult.AlreadyActive,
+                                -> DetailSnackbarMessage(R.string.msg_customer_unarchived)
+                                UnarchiveCustomerResult.CustomerNotFound ->
+                                    DetailSnackbarMessage(R.string.error_customer_not_found)
+                            }
+                            dialogs.update { it.copy(archiveDialog = null, snackbarMessage = msg) }
+                        },
+                        onFailure = {
+                            dialogs.update { state ->
+                                state.copy(
+                                    archiveDialog = state.archiveDialog?.copy(
+                                        isSubmitting = false,
+                                        submitErrorRes = R.string.error_database_write_failed,
+                                    ),
+                                )
+                            }
+                        },
+                    )
                 }
             } else {
                 val attempt = mutationSubmitter.runIfIdle {
                     setArchiveSubmitting(true)
-                    repository.archiveCustomer(customerId, nowMillis)
+                    runCatchingSafe { repository.archiveCustomer(customerId, nowMillis) }
                 }
                 if (attempt is SubmitAttempt.Executed) {
-                    val msg = when (val res = attempt.value) {
-                        ArchiveCustomerResult.Archived,
-                        ArchiveCustomerResult.AlreadyArchived,
-                        -> DetailSnackbarMessage(R.string.msg_customer_archived)
-                        is ArchiveCustomerResult.NonZeroBalance -> DetailSnackbarMessage(
-                            messageRes = R.string.error_archive_nonzero_balance,
-                            formattedArg = BalanceCalculator.formatKurusAsTurkishLira(res.balanceKurus),
-                        )
-                        ArchiveCustomerResult.CustomerNotFound ->
-                            DetailSnackbarMessage(R.string.error_customer_not_found)
-                    }
-                    dialogs.update { it.copy(archiveDialog = null, snackbarMessage = msg) }
+                    attempt.value.fold(
+                        onSuccess = { res ->
+                            val msg = when (res) {
+                                ArchiveCustomerResult.Archived,
+                                ArchiveCustomerResult.AlreadyArchived,
+                                -> DetailSnackbarMessage(R.string.msg_customer_archived)
+                                is ArchiveCustomerResult.NonZeroBalance -> DetailSnackbarMessage(
+                                    messageRes = R.string.error_archive_nonzero_balance,
+                                    formattedArgs = listOf(BalanceCalculator.formatKurusAsTurkishLira(res.balanceKurus)),
+                                )
+                                ArchiveCustomerResult.CustomerNotFound ->
+                                    DetailSnackbarMessage(R.string.error_customer_not_found)
+                            }
+                            dialogs.update { it.copy(archiveDialog = null, snackbarMessage = msg) }
+                        },
+                        onFailure = {
+                            dialogs.update { state ->
+                                state.copy(
+                                    archiveDialog = state.archiveDialog?.copy(
+                                        isSubmitting = false,
+                                        submitErrorRes = R.string.error_database_write_failed,
+                                    ),
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -791,7 +1360,7 @@ class CustomerDetailViewModel(
     private fun setArchiveSubmitting(isSubmitting: Boolean) {
         dialogs.update { state ->
             val current = state.archiveDialog ?: return@update state
-            state.copy(archiveDialog = current.copy(isSubmitting = isSubmitting))
+            state.copy(archiveDialog = current.copy(isSubmitting = isSubmitting, submitErrorRes = null))
         }
     }
 

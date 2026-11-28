@@ -19,12 +19,17 @@
     <string name="db_error_reason_db_open">Şifreli veritabanı bağlantısı açılamadı.</string>
     <string name="db_error_retry_button">Tekrar Dene</string>
 
-    <!-- Ana Ekran (Müşteri Listesi) -->
+    <!-- Ana Ekran Menüsü (Yalnızca Çalışan 3 Sekme) -->
+    <string name="nav_tab_customers">Müşteriler</string>
+    <string name="nav_tab_archive">Arşiv</string>
+    <string name="nav_tab_about">Hakkında</string>
+
+    <!-- Ana Ekran (Müşteri Listesi ve Arşiv) -->
     <string name="total_receivable_label">Toplam Alacak</string>
     <string name="total_receivable_active_summary">%1$d aktif müşteri • %2$d borçlu</string>
+    <string name="archive_header_title">Arşivlenmiş Müşteriler</string>
+    <string name="archive_header_summary">%1$d arşivli müşteri</string>
     <string name="search_customers_placeholder">Ad veya telefon ile ara…</string>
-    <string name="filter_active_customers">Aktif (%1$d)</string>
-    <string name="filter_archived_customers">Arşivli (%1$d)</string>
     <string name="action_add_customer">Yeni Müşteri</string>
     <string name="empty_active_customers_title">Henüz müşteri eklenmedi</string>
     <string name="empty_active_customers_desc">İlk müşterinizi eklemek için aşağıdaki \"Yeni Müşteri\" butonuna dokunun. Tüm kayıtlar yalnızca bu telefonda şifreli tutulur.</string>
@@ -38,7 +43,17 @@
     <string name="balance_label_credit">Alacaklı (Fazla Ödeme)</string>
     <string name="badge_archived">Arşivli</string>
 
-    <!-- Müşteri Ekle / Düzenle Formu -->
+    <!-- Hakkında Sekmesi (İletişim Bölümü Yok, Sürüm Dinamik) -->
+    <string name="about_screen_title">Hakkında</string>
+    <string name="about_version_label">Sürüm %1$s</string>
+    <string name="about_summary_title">Çevrimdışı Esnaf Defteri</string>
+    <string name="about_summary_desc">Veresiye Defteri, küçük esnafın müşteri borç ve tahsilatlarını internet olmadan yalnızca kendi telefonunda şifreli olarak takip etmesi için tasarlanmıştır.</string>
+    <string name="about_security_title">Gizlilik ve Veri Güvenliği</string>
+    <string name="about_security_desc">• İnternet izni ve bulut senkronizasyonu yoktur.\n• Tüm kayıtlar cihaz içinde SQLCipher ve Android Keystore ile şifrelenir.\n• Hesap kayıtları kalıcı olarak silinmez; düzeltmeler iptal kaydıyla izlenebilir kalır.</string>
+    <string name="about_licenses_title">Yazı Tipi Lisansları</string>
+    <string name="about_licenses_desc">Uygulama arayüzünde Inter ve Plus Jakarta Sans yazı tipleri kullanılmaktadır (SIL Open Font License 1.1).</string>
+
+    <!-- Müşteri Ekle / Düzenle Formu ve Çakışan İsim Uyarısı -->
     <string name="dialog_add_customer_title">Yeni Müşteri Ekle</string>
     <string name="dialog_edit_customer_title">Müşteri Bilgilerini Düzenle</string>
     <string name="field_customer_name_label">Ad Soyad *</string>
@@ -46,6 +61,12 @@
     <string name="field_customer_phone_label">Telefon (İsteğe Bağlı)</string>
     <string name="field_customer_phone_placeholder">Örn. 0532 123 45 67</string>
     <string name="error_customer_name_blank">Lütfen müşteri adını yazın.</string>
+    <string name="dialog_duplicate_customer_title">Aynı İsimde Müşteri Var</string>
+    <string name="dialog_duplicate_customer_active_msg">\"%1$s\" adıyla kayıtlı aktif bir müşteri zaten var. Yine de devam etmek istiyor musunuz?</string>
+    <string name="dialog_duplicate_customer_archived_msg">\"%1$s\" adıyla arşivde kayıtlı bir müşteri zaten var. Yine de devam etmek istiyor musunuz?</string>
+    <string name="dialog_duplicate_customer_both_msg">\"%1$s\" adıyla hem aktif listede hem arşivde kayıtlı müşteri var. Yine de devam etmek istiyor musunuz?</string>
+    <string name="action_add_anyway">Yine de Ekle</string>
+    <string name="action_save_anyway">Yine de Kaydet</string>
 
     <!-- Müşteri Detay Ekranı -->
     <string name="customer_not_found_title">Müşteri bulunamadı</string>
@@ -57,11 +78,12 @@
     <string name="customer_balance_credit_hint">Müşterinin fazla ödemesi</string>
     <string name="action_add_debt">Borç Ekle</string>
     <string name="action_add_payment">Tahsilat Ekle</string>
+    <string name="action_add_refund">Para İadesi</string>
     <string name="action_edit_customer">Düzenle</string>
     <string name="action_archive_customer">Arşivle</string>
     <string name="action_unarchive_customer">Arşivden Çıkar</string>
     <string name="archived_customer_banner_title">Bu müşteri arşivli</string>
-    <string name="archived_customer_banner_desc">Arşivli müşteriye yeni borç, tahsilat veya düzeltme eklenemez. İşlem yapmak için önce arşivden çıkarın.</string>
+    <string name="archived_customer_banner_desc">Arşivli müşteriye yeni borç, tahsilat, para iadesi veya düzeltme eklenemez. İşlem yapmak için önce arşivden çıkarın.</string>
     <string name="ledger_history_section_title">Hesap Hareketleri (%1$d)</string>
     <string name="ledger_history_empty_title">Henüz hesap hareketi yok</string>
     <string name="ledger_history_empty_desc">Yukarıdaki butonlardan ilk borç veya tahsilat kaydını ekleyebilirsiniz.</string>
@@ -69,6 +91,7 @@
     <!-- Hareket Kartları -->
     <string name="entry_type_debt">Borç</string>
     <string name="entry_type_payment">Tahsilat</string>
+    <string name="entry_type_refund">Para İadesi</string>
     <string name="entry_type_reversal">İptal Kaydı</string>
     <string name="entry_badge_reversed">İptal Edildi</string>
     <string name="entry_date_prefix">Tarih: %1$s</string>
@@ -77,9 +100,11 @@
     <string name="entry_action_reverse">İptal Et</string>
     <string name="entry_action_correct">Düzelt</string>
 
-    <!-- Borç / Tahsilat / Düzeltme Formu -->
+    <!-- Borç / Tahsilat / Para İadesi / Düzeltme Formu -->
     <string name="dialog_add_debt_title">Borç Ekle</string>
     <string name="dialog_add_payment_title">Tahsilat Ekle</string>
+    <string name="dialog_add_refund_title">Para İadesi</string>
+    <string name="dialog_add_refund_info">Müşterinin mevcut alacağı: %1$s. En fazla bu tutar kadar iade edebilirsiniz. Kayıt \"Para iadesi\" notuyla işlenir ve vade eklenmez.</string>
     <string name="dialog_correct_entry_title">Kaydı Düzelt</string>
     <string name="dialog_correct_entry_info">Eski kayıt silinmez; önce iptal kaydı eklenir, ardından yeni doğru kayıt kaydedilir.</string>
     <string name="field_entry_type_label">Kayıt Türü</string>
@@ -91,6 +116,7 @@
     <string name="field_due_date_not_set">Vade seçilmedi</string>
     <string name="field_note_label">Açıklama / Not (İsteğe Bağlı)</string>
     <string name="field_note_placeholder">Örn. Un, şeker, nakit ödeme…</string>
+    <string name="field_refund_note_placeholder">Örn. Nakit elden verildi (isteğe bağlı)</string>
     <string name="field_correction_reason_label">Düzeltme Nedeni (İsteğe Bağlı)</string>
     <string name="field_correction_reason_placeholder">Örn. Tutar yanlış yazılmıştı</string>
     <string name="action_select_date">Tarih Seç</string>
@@ -98,6 +124,14 @@
     <string name="date_picker_entry_title">İşlem Tarihi Seçin</string>
     <string name="date_picker_due_title">Vade Tarihi Seçin</string>
     <string name="action_confirm">Onayla</string>
+
+    <!-- Fazla Tahsilat Karar Penceresi -->
+    <string name="dialog_overpayment_title">Tahsilat Borçtan Fazla</string>
+    <string name="dialog_overpayment_with_debt_msg">Girilen tahsilat (%1$s), müşterinin mevcut borcundan (%2$s) %3$s daha fazla. Nasıl kaydedilsin?</string>
+    <string name="dialog_overpayment_no_debt_msg">Müşterinin şu an borcu yok. %1$s tahsilat girerseniz tamamı müşterinin alacağı olarak görünür. Nasıl devam edilsin?</string>
+    <string name="overpayment_option_keep_credit">Fazlası müşterinin alacağı olarak kalsın</string>
+    <string name="overpayment_option_return_change">Para üstünü geri verdim (%1$s tahsilat kaydet)</string>
+    <string name="overpayment_option_cancel_edit">Vazgeç, tutarı düzelteyim</string>
 
     <!-- İptal ve Arşiv Onay Pencereleri -->
     <string name="dialog_reverse_title">Kaydı İptal Et</string>
@@ -124,12 +158,17 @@
     <string name="error_amount_too_large">Tutar çok büyük. En fazla 999.999.999,99 ₺ girilebilir.</string>
     <string name="error_entry_date_future">İşlem tarihi bugünden ileri bir tarih olamaz.</string>
     <string name="error_due_date_before_entry">Vade tarihi işlem tarihinden önce olamaz.</string>
+    <string name="error_refund_no_credit">Müşterinin iade edilecek alacağı bulunmuyor.</string>
+    <string name="error_refund_exceeds_credit">İade tutarı müşterinin alacağından (%1$s) fazla olamaz.</string>
+    <string name="error_no_debt_to_pay">Müşterinin kapatılacak borcu kalmadığı için işlem yapılmadı.</string>
+    <string name="error_cannot_correct_refund">Para iadesi kaydı düzeltilemez; hatalıysa iptal edip yeniden girebilirsiniz.</string>
     <string name="error_archive_nonzero_balance">Bakiyesi sıfır olmayan müşteri arşivlenemez (Güncel bakiye: %1$s). Önce hesabı sıfırlayın.</string>
     <string name="error_customer_archived">Arşivli müşteri üzerinde işlem yapılamaz.</string>
     <string name="error_cannot_reverse_reversal">İptal kaydı tekrar iptal edilemez.</string>
     <string name="error_already_reversed">Bu kayıt daha önce iptal edilmiş.</string>
     <string name="error_entry_not_found">İlgili hesap hareketi bulunamadı.</string>
     <string name="error_customer_not_found">Müşteri kaydı bulunamadı.</string>
+    <string name="error_database_write_failed">Kayıt veritabanına yazılamadı. Bilgileriniz silinmedi, lütfen tekrar deneyin.</string>
     <string name="error_generic_operation">İşlem tamamlanamadı. Lütfen tekrar deneyin.</string>
 
     <!-- Bilgi / Snackbar Mesajları -->
@@ -139,6 +178,8 @@
     <string name="msg_customer_unarchived">Müşteri arşivden çıkarıldı.</string>
     <string name="msg_debt_added">Borç kaydı eklendi.</string>
     <string name="msg_payment_added">Tahsilat kaydı eklendi.</string>
+    <string name="msg_payment_capped_with_change">%1$s tahsilat kaydedildi. Para üstü: %2$s.</string>
+    <string name="msg_refund_added">Para iadesi kaydedildi.</string>
     <string name="msg_entry_reversed">İptal kaydı oluşturuldu.</string>
     <string name="msg_entry_corrected">Kayıt iptal edilip yenisiyle düzeltildi.</string>
 
