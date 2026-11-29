@@ -2,13 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- İlk sürüm tamamen internetsiz çalışır; olası geçişli ağ izinleri açıkça kaldırılır -->
+    <!-- Uygulama tamamen çevrimdışı çalışır; ağ izinleri ve kullanılmayan ön plan servisi izni açıkça kaldırılır -->
     <uses-permission
         android:name="android.permission.INTERNET"
         tools:node="remove" />
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
+
+    <!-- Android 13+ yerel vade bildirimi izni; yalnızca kullanıcı Ayarlar'dan bildirimi açarken istenir -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"

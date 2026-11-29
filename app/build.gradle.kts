@@ -100,8 +100,10 @@ dependencies {
   // 3. Aşama: Ekranlar arası gezinme
   implementation(libs.androidx.navigation.compose)
 
-  // Sonraki aşamalar için hazır tutulan yerel kütüphaneler (henüz aktif değil):
-  // implementation(libs.androidx.datastore.preferences)
+  // 4. Aşama: Yerel ayarlar (DataStore), telefon kilidi (Biometric) ve günlük yerel vade kontrolü (WorkManager)
+  implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.biometric)
+  implementation(libs.androidx.work.runtime.ktx)
 
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
@@ -114,6 +116,7 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  androidTestImplementation(libs.androidx.work.testing)
   androidTestImplementation(libs.kotlinx.coroutines.test)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)

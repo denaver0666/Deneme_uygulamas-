@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 enum class MainTab {
     CUSTOMERS,
     ARCHIVE,
+    SETTINGS,
     ABOUT,
 }
 
@@ -88,7 +89,7 @@ class CustomerListViewModel(
         val baseList = when (ctrl.selectedTab) {
             MainTab.CUSTOMERS -> activeCustomers
             MainTab.ARCHIVE -> archivedCustomers
-            MainTab.ABOUT -> emptyList()
+            MainTab.SETTINGS, MainTab.ABOUT -> emptyList()
         }
         val filtered = CustomerSearchFilter.filter(baseList, ctrl.searchQuery)
 

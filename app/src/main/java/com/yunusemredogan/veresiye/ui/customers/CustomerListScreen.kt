@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -66,11 +67,15 @@ import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
+import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
+import com.yunusemredogan.veresiye.ui.settings.SettingsTabContent
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @Composable
 fun CustomerListScreen(
     uiState: CustomerListUiState,
+    settingsUiState: AppLockAndSettingsUiState,
     onTabSelected: (MainTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -82,16 +87,35 @@ fun CustomerListScreen(
     onDismissDuplicateWarning: () -> Unit,
     onConfirmDuplicateAdd: () -> Unit,
     onCustomerClick: (Long) -> Unit,
+    onRequestAppLockToggle: (Boolean) -> Unit,
+    onDueNotificationsToggle: (Boolean) -> Unit,
+    onNotificationPermissionDenied: () -> Unit,
     onSnackbarShown: () -> Unit,
+    onSettingsMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val isAppLocked = LocalAppLocked.current
 
-    LaunchedEffect(uiState.snackbarMessageRes) {
+    LaunchedEffect(isAppLocked) {
+        if (isAppLocked) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+
+    LaunchedEffect(uiState.snackbarMessageRes, isAppLocked) {
+        if (isAppLocked) return@LaunchedEffect
         val messageRes = uiState.snackbarMessageRes ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(messageRes))
         onSnackbarShown()
+    }
+
+    LaunchedEffect(settingsUiState.settingsMessageRes, isAppLocked) {
+        if (isAppLocked) return@LaunchedEffect
+        val messageRes = settingsUiState.settingsMessageRes ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(context.getString(messageRes))
+        onSettingsMessageShown()
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -103,7 +127,11 @@ fun CustomerListScreen(
                 .testTag("customer_list_screen"),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                if (!isAppLocked) {
+                    SnackbarHost(hostState = snackbarHostState)
+                }
+            },
             bottomBar = {
                 if (!useNavigationRail) {
                     MainBottomNavigationBar(
@@ -157,6 +185,14 @@ fun CustomerListScreen(
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     when (uiState.selectedTab) {
+                        MainTab.SETTINGS -> {
+                            SettingsTabContent(
+                                uiState = settingsUiState,
+                                onRequestAppLockToggle = onRequestAppLockToggle,
+                                onDueNotificationsToggle = onDueNotificationsToggle,
+                                onNotificationPermissionDenied = onNotificationPermissionDenied,
+                            )
+                        }
                         MainTab.ABOUT -> {
                             AboutTabContent()
                         }
@@ -175,7 +211,7 @@ fun CustomerListScreen(
     }
 
     val dialogState = uiState.addDialog
-    if (dialogState != null) {
+    if (!isAppLocked && dialogState != null) {
         CustomerFormDialog(
             titleRes = R.string.dialog_add_customer_title,
             state = dialogState,
@@ -187,7 +223,7 @@ fun CustomerListScreen(
     }
 
     val duplicateWarning = uiState.duplicateWarning
-    if (duplicateWarning != null) {
+    if (!isAppLocked && duplicateWarning != null) {
         DuplicateCustomerWarningDialog(
             state = duplicateWarning,
             onDismiss = onDismissDuplicateWarning,
@@ -238,6 +274,23 @@ private fun MainBottomNavigationBar(
                 )
             },
             modifier = Modifier.testTag("nav_item_archive"),
+        )
+        NavigationBarItem(
+            selected = selectedTab == MainTab.SETTINGS,
+            onClick = { onTabSelected(MainTab.SETTINGS) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_settings),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_settings"),
         )
         NavigationBarItem(
             selected = selectedTab == MainTab.ABOUT,
@@ -301,6 +354,23 @@ private fun MainNavigationRail(
                 )
             },
             modifier = Modifier.testTag("nav_item_archive"),
+        )
+        NavigationRailItem(
+            selected = selectedTab == MainTab.SETTINGS,
+            onClick = { onTabSelected(MainTab.SETTINGS) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_settings),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_settings"),
         )
         NavigationRailItem(
             selected = selectedTab == MainTab.ABOUT,

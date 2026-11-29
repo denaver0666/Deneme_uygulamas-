@@ -1,7 +1,13 @@
 package com.yunusemredogan.veresiye.ui.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -14,6 +20,9 @@ import com.yunusemredogan.veresiye.ui.customers.CustomerListScreen
 import com.yunusemredogan.veresiye.ui.customers.CustomerListViewModel
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailScreen
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailViewModel
+import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
+import com.yunusemredogan.veresiye.ui.lock.AppLockScreen
+import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 
 const val ROUTE_CUSTOMER_LIST = "customer_list"
 const val ARG_CUSTOMER_ID = "customerId"
@@ -21,9 +30,56 @@ const val ROUTE_CUSTOMER_DETAIL = "customer_detail/{$ARG_CUSTOMER_ID}"
 
 fun customerDetailRoute(customerId: Long): String = "customer_detail/$customerId"
 
+/**
+ * Uygulama kilitliyken tüm içeriği, ayrı pencereli diyalogları (AlertDialog, DatePickerDialog)
+ * ve snackbar mesajlarını ekrandan, dokunmadan ve erişilebilirlik ağacından tamamen kaldırır;
+ * kilit açıldığında gezinme yığınını ve yarım kalan form bilgilerini aynen geri getirir.
+ */
+@Composable
+fun VeresiyeLockContainer(
+    lockUiState: AppLockAndSettingsUiState,
+    onRequestUnlock: () -> Unit,
+    onOpenDeviceSecuritySettings: () -> Unit,
+    onDisableLockAsRecovery: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val isLocked = lockUiState.isLocked
+
+    CompositionLocalProvider(LocalAppLocked provides isLocked) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = if (isLocked) {
+                    Modifier
+                        .fillMaxSize()
+                        .clearAndSetSemantics {}
+                        .layout { _, _ -> layout(0, 0) {} }
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
+                content()
+            }
+
+            if (isLocked) {
+                AppLockScreen(
+                    uiState = lockUiState,
+                    onRequestUnlock = onRequestUnlock,
+                    onOpenDeviceSecuritySettings = onOpenDeviceSecuritySettings,
+                    onDisableLockAsRecovery = onDisableLockAsRecovery,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun VeresiyeNavGraph(
     repository: LedgerRepository,
+    settingsUiState: AppLockAndSettingsUiState = AppLockAndSettingsUiState(isSettingsLoaded = true),
+    onRequestAppLockToggle: (Boolean) -> Unit = {},
+    onDueNotificationsToggle: (Boolean) -> Unit = {},
+    onNotificationPermissionDenied: () -> Unit = {},
+    onSettingsMessageShown: () -> Unit = {},
 ) {
     val navController = rememberNavController()
 
@@ -39,6 +95,7 @@ fun VeresiyeNavGraph(
 
             CustomerListScreen(
                 uiState = uiState,
+                settingsUiState = settingsUiState,
                 onTabSelected = viewModel::onTabSelected,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onClearSearch = viewModel::onClearSearch,
@@ -54,7 +111,11 @@ fun VeresiyeNavGraph(
                         launchSingleTop = true
                     }
                 },
+                onRequestAppLockToggle = onRequestAppLockToggle,
+                onDueNotificationsToggle = onDueNotificationsToggle,
+                onNotificationPermissionDenied = onNotificationPermissionDenied,
                 onSnackbarShown = viewModel::clearSnackbarMessage,
+                onSettingsMessageShown = onSettingsMessageShown,
             )
         }
 

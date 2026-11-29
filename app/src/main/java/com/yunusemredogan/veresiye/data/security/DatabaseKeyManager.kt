@@ -174,6 +174,18 @@ class DatabaseKeyManager(
     }
 
     /**
+     * Arka plan görevleri için salt-okunur anahtar erişimi.
+     * Kurulum tamamlanmamışsa, veritabanı veya anahtar dosyası yoksa ASLA yeni anahtar
+     * üretmez ve hiçbir dosyaya yazmaz/silmez.
+     */
+    fun readExistingDatabaseKeyOnly(): DatabaseKeyResult = synchronized(lock) {
+        if (!setupMarkerFile.exists() || !databaseFilesExist() || !keyFile.exists()) {
+            return DatabaseKeyResult.Failure(DatabaseErrorCode.ERR_DB_MISSING)
+        }
+        return readExistingKey(allowTempCleanup = false)
+    }
+
+    /**
      * Şifreli veritabanı başarıyla açılıp doğrulandıktan sonra çağrılır.
      * Kurulum tamamlandı işaretini atomik olarak diske yazar.
      */
@@ -206,7 +218,7 @@ class DatabaseKeyManager(
         }
     }
 
-    private fun readExistingKey(): DatabaseKeyResult {
+    private fun readExistingKey(allowTempCleanup: Boolean = true): DatabaseKeyResult {
         val wrappedBytes = try {
             keyFile.readBytes()
         } catch (_: IOException) {
@@ -230,8 +242,8 @@ class DatabaseKeyManager(
             return DatabaseKeyResult.Failure(DatabaseErrorCode.ERR_KEY_CORRUPT)
         }
 
-        // Asıl anahtar dosyası geçerliyse eski bir yarım .tmp artığını sessizce temizleyebiliriz.
-        if (tempKeyFile.exists()) {
+        // Asıl anahtar dosyası geçerliyse eski bir yarım .tmp artığını yalnız normal açılışta temizle.
+        if (allowTempCleanup && tempKeyFile.exists()) {
             tempKeyFile.delete()
         }
 

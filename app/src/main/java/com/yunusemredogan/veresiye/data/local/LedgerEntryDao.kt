@@ -45,4 +45,14 @@ interface LedgerEntryDao {
         """,
     )
     fun observeEntriesForCustomer(customerId: Long): Flow<List<LedgerEntryEntity>>
+
+    @Query(
+        """
+        SELECT le.* FROM ledger_entries le
+        INNER JOIN customers c ON c.id = le.customer_id
+        WHERE c.is_archived = 0
+        ORDER BY le.customer_id ASC, le.entry_date_millis ASC, le.created_at_millis ASC, le.id ASC
+        """,
+    )
+    suspend fun getActiveCustomerEntriesOnce(): List<LedgerEntryEntity>
 }

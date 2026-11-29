@@ -82,6 +82,58 @@ object VeresiyeDatabaseProvider {
     }
 
     /**
+     * Arka plan görevi (WorkManager) için salt-mevcut şifreli veritabanı açılışı.
+     * Kurulum tamamlanmamışsa, veritabanı veya anahtar dosyası yoksa ya da açılamazsa
+     * ASLA yeni anahtar/veritabanı oluşturmaz ve hiçbir dosyayı silmez; sessizce null döner.
+     */
+    fun openExistingEncryptedDatabaseOnly(
+        context: Context,
+        databaseName: String = VeresiyeDatabase.DATABASE_NAME,
+        keyManager: DatabaseKeyManager? = null,
+    ): VeresiyeDatabase? = synchronized(lock) {
+        val existingDb = cachedDatabase
+        if (existingDb != null && existingDb.isOpen && databaseName == VeresiyeDatabase.DATABASE_NAME) {
+            return existingDb
+        }
+
+        val appContext = context.applicationContext
+        val dbFile = appContext.getDatabasePath(databaseName)
+        if (!dbFile.exists() || !hasAnyDatabaseFiles(appContext, databaseName)) {
+            return null
+        }
+        if (!loadSqlCipherLibrary()) {
+            return null
+        }
+
+        val resolvedKeyManager = keyManager ?: DatabaseKeyManager(
+            keyDirectory = appContext.noBackupFilesDir,
+            databaseFilesExist = { hasAnyDatabaseFiles(appContext, databaseName) },
+            cipher = AndroidKeystoreAesGcmCipher(),
+        )
+
+        val keyBytes = when (val keyResult = resolvedKeyManager.readExistingDatabaseKeyOnly()) {
+            is DatabaseKeyResult.Success -> keyResult.keyBytes
+            is DatabaseKeyResult.Failure -> return null
+        }
+
+        if (!dbFile.exists()) {
+            keyBytes.fill(0)
+            return null
+        }
+
+        return when (val result = openWithRawPassphrase(appContext, databaseName, keyBytes)) {
+            is DatabaseOpenResult.Opened -> {
+                if (databaseName == VeresiyeDatabase.DATABASE_NAME) {
+                    cachedDatabase = result.database
+                    cachedCipherVersion = result.cipherVersion
+                }
+                result.database
+            }
+            is DatabaseOpenResult.Failed -> null
+        }
+    }
+
+    /**
      * Doğrudan ham parola ile veritabanı açar (yalnızca dahili sağlayıcı ve cihaz testleri için).
      * Hata halinde hiçbir veritabanı dosyasını silmez.
      */

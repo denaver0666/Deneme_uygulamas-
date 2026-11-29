@@ -19,9 +19,10 @@
     <string name="db_error_reason_db_open">Şifreli veritabanı bağlantısı açılamadı.</string>
     <string name="db_error_retry_button">Tekrar Dene</string>
 
-    <!-- Ana Ekran Menüsü (Yalnızca Çalışan 3 Sekme) -->
+    <!-- Ana Ekran Menüsü (Yalnızca Çalışan 4 Sekme) -->
     <string name="nav_tab_customers">Müşteriler</string>
     <string name="nav_tab_archive">Arşiv</string>
+    <string name="nav_tab_settings">Ayarlar</string>
     <string name="nav_tab_about">Hakkında</string>
 
     <!-- Ana Ekran (Müşteri Listesi ve Arşiv) -->
@@ -195,4 +196,54 @@
     <string name="cd_calendar_icon">Takvim</string>
     <string name="cd_clear_due_date">Vade tarihini temizle</string>
     <string name="cd_ledger_icon">Veresiye defteri simgesi</string>
+    <string name="cd_lock_icon">Uygulama kilidi simgesi</string>
+    <string name="cd_notification_icon">Vade bildirimi simgesi</string>
+
+    <!-- 4. Aşama: Ayarlar Ekranı -->
+    <string name="settings_screen_title">Ayarlar</string>
+    <string name="settings_screen_subtitle">Güvenlik ve hatırlatma tercihlerinizi buradan yönetebilirsiniz.</string>
+    <string name="settings_status_enabled">Açık</string>
+    <string name="settings_status_disabled">Kapalı</string>
+
+    <string name="settings_app_lock_title">Uygulama Kilidi</string>
+    <string name="settings_app_lock_desc">Uygulama açılışında ve 60 saniyeden uzun arka planda kaldığında telefonun parmak izi, yüz tanıma veya ekran kilidini ister. Ayrı bir şifre oluşturulmaz.</string>
+    <string name="settings_app_lock_no_screen_lock_warning">Telefonunuzda ekran kilidi ayarlı değil. Uygulama kilidini açmak için önce telefon ayarlarından ekran kilidi (PIN, desen, şifre veya parmak izi) belirleyin.</string>
+    <string name="settings_open_security_settings">Telefon Güvenlik Ayarlarını Aç</string>
+    <string name="settings_app_lock_enabled_msg">Uygulama kilidi açıldı.</string>
+    <string name="settings_app_lock_disabled_msg">Uygulama kilidi kapatıldı.</string>
+    <string name="settings_app_lock_auth_cancelled">Kimlik doğrulaması tamamlanmadığı için ayar değişmedi.</string>
+    <string name="settings_app_lock_auth_failed_error">Kimlik doğrulaması yapılamadı. Lütfen tekrar deneyin.</string>
+
+    <string name="settings_due_notifications_title">Vade Bildirimleri</string>
+    <string name="settings_due_notifications_desc">Vadesi gelen ödenmemiş borçlar için günde bir kez yerel kontrol yapar. Kilit ekranında müşteri adı ve tutar görünmez.</string>
+    <string name="settings_due_notifications_enabled_msg">Günlük vade bildirimleri açıldı.</string>
+    <string name="settings_due_notifications_disabled_msg">Vade bildirimleri kapatıldı.</string>
+    <string name="settings_notification_permission_denied">Bildirim izni verilmediği için vade bildirimleri açılamadı. İsterseniz telefonun bildirim ayarlarından izin verebilirsiniz.</string>
+    <string name="settings_open_notification_settings">Bildirim Ayarlarını Aç</string>
+    <string name="settings_save_error">Ayar kaydedilemedi. Lütfen tekrar deneyin.</string>
+
+    <!-- 4. Aşama: Biyometrik / Ekran Kilidi İstem Başlıkları -->
+    <string name="biometric_unlock_title">Veresiye Defteri Kilidini Aç</string>
+    <string name="biometric_unlock_subtitle">Devam etmek için telefonunuzun kilidini doğrulayın.</string>
+    <string name="biometric_enable_lock_title">Uygulama Kilidini Aç</string>
+    <string name="biometric_enable_lock_subtitle">Uygulama kilidini etkinleştirmek için kimliğinizi doğrulayın.</string>
+    <string name="biometric_disable_lock_title">Uygulama Kilidini Kapat</string>
+    <string name="biometric_disable_lock_subtitle">Uygulama kilidini kapatmak için kimliğinizi doğrulayın.</string>
+
+    <!-- 4. Aşama: Tam Ekran Kilit Ekranı -->
+    <string name="lock_screen_title">Veresiye Defteri Kilitli</string>
+    <string name="lock_screen_desc">Defterinizi görüntülemek için telefonunuzun parmak izi, yüz tanıma veya ekran kilidiyle doğrulama yapın.</string>
+    <string name="lock_screen_unlock_button">Kilidi Aç</string>
+    <string name="lock_screen_error_cancelled">Doğrulama iptal edildi. Devam etmek için \"Kilidi Aç\" düğmesine dokunun.</string>
+    <string name="lock_screen_error_lockout">Çok fazla hatalı deneme yapıldı. Bir süre bekleyip tekrar deneyin veya telefonunuzun ekran kilidini (PIN/desen) kullanın.</string>
+    <string name="lock_screen_error_temporary">Kimlik doğrulaması şu an tamamlanamadı. Lütfen \"Kilidi Aç\" düğmesiyle tekrar deneyin.</string>
+    <string name="lock_screen_no_device_lock_title">Telefonunuzda Ekran Kilidi Yok</string>
+    <string name="lock_screen_no_device_lock_desc">Telefonunuzun ekran kilidi kapatıldığı için kimlik doğrulaması yapılamıyor. Kayıtlarınız güvende ve silinmedi. Telefon ayarlarından yeni bir ekran kilidi ekleyebilir veya uygulama kilidini kapatıp defterinize girebilirsiniz.</string>
+    <string name="lock_screen_open_device_settings">Telefon Ayarlarını Aç</string>
+    <string name="lock_screen_disable_and_enter">Kilidi Kapat ve Deftere Gir</string>
+
+    <!-- 4. Aşama: Gizli Vade Bildirimi (Müşteri Adı ve Tutar ASLA Yazılmaz) -->
+    <string name="notification_channel_due_name">Vade Hatırlatmaları</string>
+    <string name="notification_channel_due_desc">Vadesi gelen kayıtlar için gizli günlük hatırlatma bildirimi.</string>
+    <string name="notification_due_generic_body">Vadesi gelen kayıtlar var</string>
 </resources>

@@ -70,6 +70,7 @@ import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialog
 import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningDialog
+import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 import kotlin.math.abs
 
@@ -118,8 +119,16 @@ fun CustomerDetailScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val isAppLocked = LocalAppLocked.current
 
-    LaunchedEffect(uiState.snackbarMessage) {
+    LaunchedEffect(isAppLocked) {
+        if (isAppLocked) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+
+    LaunchedEffect(uiState.snackbarMessage, isAppLocked) {
+        if (isAppLocked) return@LaunchedEffect
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
         val text = if (message.formattedArgs.isEmpty()) {
             context.getString(message.messageRes)
@@ -138,7 +147,11 @@ fun CustomerDetailScreen(
             .testTag("customer_detail_screen"),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            if (!isAppLocked) {
+                SnackbarHost(hostState = snackbarHostState)
+            }
+        },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -254,7 +267,7 @@ fun CustomerDetailScreen(
     }
 
     val entryDialog = uiState.entryDialog
-    if (entryDialog != null) {
+    if (!isAppLocked && entryDialog != null) {
         EntryFormDialog(
             state = entryDialog,
             todayUtcMidnightMillis = todayUtcMidnightMillis,
@@ -275,7 +288,7 @@ fun CustomerDetailScreen(
     }
 
     val overpaymentDialog = uiState.overpaymentDialog
-    if (overpaymentDialog != null) {
+    if (!isAppLocked && overpaymentDialog != null) {
         OverpaymentDecisionDialog(
             state = overpaymentDialog,
             onKeepCredit = onOverpaymentKeepCredit,
@@ -285,7 +298,7 @@ fun CustomerDetailScreen(
     }
 
     val reversalDialog = uiState.reversalDialog
-    if (reversalDialog != null) {
+    if (!isAppLocked && reversalDialog != null) {
         ReversalConfirmationDialog(
             state = reversalDialog,
             onReasonChange = onReversalReasonChange,
@@ -295,7 +308,7 @@ fun CustomerDetailScreen(
     }
 
     val editCustomerDialog = uiState.editCustomerDialog
-    if (editCustomerDialog != null) {
+    if (!isAppLocked && editCustomerDialog != null) {
         CustomerFormDialog(
             titleRes = R.string.dialog_edit_customer_title,
             state = editCustomerDialog,
@@ -307,7 +320,7 @@ fun CustomerDetailScreen(
     }
 
     val duplicateEditWarning = uiState.duplicateEditWarning
-    if (duplicateEditWarning != null) {
+    if (!isAppLocked && duplicateEditWarning != null) {
         DuplicateCustomerWarningDialog(
             state = duplicateEditWarning,
             onDismiss = onDismissDuplicateEditWarning,
@@ -316,7 +329,7 @@ fun CustomerDetailScreen(
     }
 
     val archiveDialog = uiState.archiveDialog
-    if (archiveDialog != null) {
+    if (!isAppLocked && archiveDialog != null) {
         ArchiveConfirmationDialog(
             state = archiveDialog,
             onDismiss = onDismissArchiveDialog,

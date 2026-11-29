@@ -74,4 +74,7 @@ interface CustomerDao {
         """,
     )
     fun observeActiveTotalReceivableKurus(): Flow<Long>
+
+    @Query("SELECT * FROM customers WHERE is_archived = 0")
+    suspend fun getActiveCustomersOnce(): List<CustomerEntity>
 }
