@@ -21,21 +21,25 @@ import com.yunusemredogan.veresiye.domain.model.ValidationReason
 import com.yunusemredogan.veresiye.domain.backup.BackupCryptoResult
 import com.yunusemredogan.veresiye.domain.backup.BackupPayload
 import com.yunusemredogan.veresiye.domain.backup.BackupPayloadValidator
+import com.yunusemredogan.veresiye.domain.csv.CsvImportAnalyzer
+import com.yunusemredogan.veresiye.domain.csv.CsvImportCandidate
+import com.yunusemredogan.veresiye.domain.repository.CsvExportSnapshot
 import com.yunusemredogan.veresiye.domain.repository.LedgerBackupStore
+import com.yunusemredogan.veresiye.domain.repository.LedgerCsvStore
 import com.yunusemredogan.veresiye.domain.repository.LedgerRecordCounts
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Şifreli yerel Room veritabanı üzerinde çalışan LedgerRepository ve LedgerBackupStore uygulaması.
+ * Şifreli yerel Room veritabanı üzerinde çalışan LedgerRepository, LedgerBackupStore ve LedgerCsvStore uygulaması.
  * Tüm yazma işlemleri Room withTransaction içinde atomik olarak yürütülür.
  * Normal defter kullanımında kalıcı silme işlemi yoktur; yalnızca doğrulanmış yedek geri yükleme
  * tek bir atomik transaction içinde tüm kayıtları değiştirir.
  */
 class LocalLedgerRepository(
     private val database: VeresiyeDatabase,
-) : LedgerRepository, LedgerBackupStore {
+) : LedgerRepository, LedgerBackupStore, LedgerCsvStore {
 
     private val customerDao: CustomerDao = database.customerDao()
     private val ledgerEntryDao: LedgerEntryDao = database.ledgerEntryDao()
@@ -644,6 +648,115 @@ class LocalLedgerRepository(
             }
 
             beforeCommitHook()
+        }
+    }
+
+    override suspend fun readExportSnapshot(): CsvExportSnapshot {
+        return database.withTransaction {
+            val customers = customerDao.getAllCustomersForBackup().map { it.toDomain() }
+            val entries = ledgerEntryDao.getAllEntriesForBackup().map { it.toDomain() }
+            val balanceByCustomerId = HashMap<Long, Long>(customers.size)
+            for (entry in entries) {
+                balanceByCustomerId[entry.customerId] =
+                    (balanceByCustomerId[entry.customerId] ?: 0L) + entry.signedAmountKurus
+            }
+            val customersWithBalance = customers.map { customer ->
+                CustomerWithBalance(
+                    customer = customer,
+                    balanceKurus = balanceByCustomerId[customer.id] ?: 0L,
+                )
+            }
+            CsvExportSnapshot(
+                customers = customers,
+                customersWithBalance = customersWithBalance,
+                entries = entries,
+            )
+        }
+    }
+
+    override suspend fun getAllCustomersForDuplicateCheck(): List<Customer> {
+        return customerDao.getAllCustomersForBackup().map { it.toDomain() }
+    }
+
+    override suspend fun getCurrentRecordCountsForCsv(): LedgerRecordCounts {
+        return getCurrentRecordCounts()
+    }
+
+    override suspend fun importCsvCustomersAtomic(
+        candidates: List<CsvImportCandidate>,
+        entryDateUtcMidnightMillis: Long,
+        nowMillis: Long,
+    ): Int {
+        return importCsvCustomersAtomicInternal(
+            candidates = candidates,
+            entryDateUtcMidnightMillis = entryDateUtcMidnightMillis,
+            nowMillis = nowMillis,
+            beforeCommitHook = {},
+        )
+    }
+
+    /**
+     * CSV içe aktarmayı tek bir Room veritabanı işlemi (transaction) içinde yalnızca EKLEME yaparak yürütür.
+     * Mevcut müşteri veya hareketlere asla dokunmaz; herhangi bir hata fırlatılırsa SQLite tüm eklemeleri geri alır.
+     */
+    internal suspend fun importCsvCustomersAtomicInternal(
+        candidates: List<CsvImportCandidate>,
+        entryDateUtcMidnightMillis: Long,
+        nowMillis: Long,
+        beforeCommitHook: () -> Unit = {},
+    ): Int {
+        if (candidates.isEmpty()) return 0
+        val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(entryDateUtcMidnightMillis)
+
+        return database.withTransaction {
+            var addedCount = 0
+            for (candidate in candidates) {
+                val cleanName = BalanceCalculator.normalizeCustomerName(candidate.name)
+                    ?: throw IllegalArgumentException("Boş müşteri adı içe aktarılamaz.")
+                val cleanPhone = BalanceCalculator.normalizePhone(candidate.phone)
+
+                val newCustomerId = customerDao.insertCustomer(
+                    CustomerEntity(
+                        name = cleanName,
+                        phone = cleanPhone,
+                        isArchived = false,
+                        createdAtMillis = nowMillis,
+                        updatedAtMillis = nowMillis,
+                    ),
+                )
+
+                val balance = candidate.balanceKurus
+                if (balance > 0L) {
+                    ledgerEntryDao.insertEntry(
+                        LedgerEntryEntity(
+                            customerId = newCustomerId,
+                            entryType = LedgerEntryType.DEBT,
+                            signedAmountKurus = balance,
+                            entryDateMillis = normalizedEntryDate,
+                            dueDateMillis = null,
+                            note = CsvImportAnalyzer.DEVIR_NOTE,
+                            reversesEntryId = null,
+                            createdAtMillis = nowMillis,
+                        ),
+                    )
+                } else if (balance < 0L) {
+                    ledgerEntryDao.insertEntry(
+                        LedgerEntryEntity(
+                            customerId = newCustomerId,
+                            entryType = LedgerEntryType.PAYMENT,
+                            signedAmountKurus = balance,
+                            entryDateMillis = normalizedEntryDate,
+                            dueDateMillis = null,
+                            note = CsvImportAnalyzer.DEVIR_NOTE,
+                            reversesEntryId = null,
+                            createdAtMillis = nowMillis,
+                        ),
+                    )
+                }
+                addedCount++
+            }
+            beforeCommitHook()
+            addedCount
         }
     }
 

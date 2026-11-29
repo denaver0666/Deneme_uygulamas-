@@ -17,6 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
+import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
 import com.yunusemredogan.veresiye.ui.customers.CustomerListScreen
 import com.yunusemredogan.veresiye.ui.customers.CustomerListViewModel
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailScreen
@@ -78,13 +79,19 @@ fun VeresiyeNavGraph(
     repository: LedgerRepository,
     settingsUiState: AppLockAndSettingsUiState = AppLockAndSettingsUiState(isSettingsLoaded = true),
     backupUiState: BackupRestoreUiState = BackupRestoreUiState(),
+    csvUiState: CsvTransferUiState = CsvTransferUiState(),
     onRequestAppLockToggle: (Boolean) -> Unit = {},
     onDueNotificationsToggle: (Boolean) -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
     onStartBackup: () -> Unit = {},
     onStartRestore: () -> Unit = {},
+    onExportCustomersCsv: () -> Unit = {},
+    onExportEntriesCsv: () -> Unit = {},
+    onStartCsvImport: () -> Unit = {},
+    onDownloadCsvTemplate: () -> Unit = {},
     onSettingsMessageShown: () -> Unit = {},
     onBackupMessageShown: () -> Unit = {},
+    onCsvMessageShown: () -> Unit = {},
 ) {
     val navController = rememberNavController()
 
@@ -102,6 +109,7 @@ fun VeresiyeNavGraph(
                 uiState = uiState,
                 settingsUiState = settingsUiState,
                 backupUiState = backupUiState,
+                csvUiState = csvUiState,
                 onTabSelected = viewModel::onTabSelected,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onClearSearch = viewModel::onClearSearch,
@@ -122,10 +130,15 @@ fun VeresiyeNavGraph(
                 onNotificationPermissionDenied = onNotificationPermissionDenied,
                 onStartBackup = onStartBackup,
                 onStartRestore = onStartRestore,
+                onExportCustomersCsv = onExportCustomersCsv,
+                onExportEntriesCsv = onExportEntriesCsv,
+                onStartCsvImport = onStartCsvImport,
+                onDownloadCsvTemplate = onDownloadCsvTemplate,
                 onDismissBackupReminder = viewModel::dismissBackupReminder,
                 onSnackbarShown = viewModel::clearSnackbarMessage,
                 onSettingsMessageShown = onSettingsMessageShown,
                 onBackupMessageShown = onBackupMessageShown,
+                onCsvMessageShown = onCsvMessageShown,
             )
         }
 

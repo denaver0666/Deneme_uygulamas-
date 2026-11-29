@@ -6,11 +6,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
+import com.yunusemredogan.veresiye.domain.csv.CsvExportType
+import com.yunusemredogan.veresiye.domain.csv.CsvFileNaming
 import com.yunusemredogan.veresiye.ui.app.AppDatabaseState
 import com.yunusemredogan.veresiye.ui.app.DatabaseErrorScreen
 import com.yunusemredogan.veresiye.ui.app.DatabaseLoadingScreen
@@ -19,6 +22,8 @@ import com.yunusemredogan.veresiye.ui.app.VeresiyeLockContainer
 import com.yunusemredogan.veresiye.ui.app.VeresiyeNavGraph
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreDialogs
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreViewModel
+import com.yunusemredogan.veresiye.ui.csv.CsvTransferDialogs
+import com.yunusemredogan.veresiye.ui.csv.CsvTransferViewModel
 import com.yunusemredogan.veresiye.ui.lock.AppLockViewModel
 import com.yunusemredogan.veresiye.ui.lock.DeviceAuthenticator
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeDefteriTheme
@@ -33,6 +38,10 @@ class MainActivity : FragmentActivity() {
         BackupRestoreViewModel.provideFactory(application)
     }
 
+    private val csvTransferViewModel: CsvTransferViewModel by viewModels {
+        CsvTransferViewModel.provideFactory(application)
+    }
+
     // SAF dosya seçicileri Activity düzeyinde kaydedilir: dosya seçicide 60 sn+ kalınsa
     // veya Android uygulamayı arka planda kapatsa dahi seçilen konum ve adım güvenle geri gelir.
     private val createBackupDocumentLauncher = registerForActivityResult(
@@ -45,6 +54,18 @@ class MainActivity : FragmentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         backupRestoreViewModel.onRestoreSourceSelected(uri?.toString())
+    }
+
+    private val createCsvDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        csvTransferViewModel.onExportDestinationSelected(uri?.toString())
+    }
+
+    private val openCsvDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        csvTransferViewModel.onImportSourceSelected(uri?.toString())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +86,7 @@ class MainActivity : FragmentActivity() {
                 val databaseState by appViewModel.databaseState.collectAsStateWithLifecycle()
                 val lockUiState by appLockViewModel.uiState.collectAsStateWithLifecycle()
                 val backupUiState by backupRestoreViewModel.uiState.collectAsStateWithLifecycle()
+                val csvUiState by csvTransferViewModel.uiState.collectAsStateWithLifecycle()
 
                 if (!lockUiState.isSettingsLoaded) {
                     DatabaseLoadingScreen()
@@ -92,17 +114,41 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                             is AppDatabaseState.Ready -> {
+                                LaunchedEffect(csvUiState.step, state.csvStore) {
+                                    csvTransferViewModel.continuePendingWorkflowIfNeeded(state.csvStore)
+                                }
+
                                 VeresiyeNavGraph(
                                     repository = state.repository,
                                     settingsUiState = lockUiState,
                                     backupUiState = backupUiState,
+                                    csvUiState = csvUiState,
                                     onRequestAppLockToggle = ::handleAppLockToggleRequest,
                                     onDueNotificationsToggle = appLockViewModel::setDueNotificationsEnabled,
                                     onNotificationPermissionDenied = appLockViewModel::onNotificationPermissionDenied,
                                     onStartBackup = ::launchBackupFilePicker,
                                     onStartRestore = ::launchRestoreFilePicker,
+                                    onExportCustomersCsv = {
+                                        if (!backupUiState.isBusy && !csvUiState.isBusy) {
+                                            csvTransferViewModel.requestExport(CsvExportType.CUSTOMERS)
+                                        }
+                                    },
+                                    onExportEntriesCsv = {
+                                        if (!backupUiState.isBusy && !csvUiState.isBusy) {
+                                            csvTransferViewModel.requestExport(CsvExportType.LEDGER_ENTRIES)
+                                        }
+                                    },
+                                    onStartCsvImport = {
+                                        if (!backupUiState.isBusy && !csvUiState.isBusy) {
+                                            csvTransferViewModel.requestImportStart(state.csvStore)
+                                        }
+                                    },
+                                    onDownloadCsvTemplate = {
+                                        launchCsvExportPicker(CsvExportType.IMPORT_TEMPLATE)
+                                    },
                                     onSettingsMessageShown = appLockViewModel::clearSettingsMessage,
                                     onBackupMessageShown = backupRestoreViewModel::clearStatusMessage,
+                                    onCsvMessageShown = csvTransferViewModel::clearStatusMessage,
                                 )
 
                                 BackupRestoreDialogs(
@@ -141,6 +187,30 @@ class MainActivity : FragmentActivity() {
                                     onDismissCleanupWarning = backupRestoreViewModel::dismissCleanupWarningDialog,
                                     onDismissDestinationRejected = backupRestoreViewModel::dismissDestinationRejectedDialog,
                                 )
+
+                                CsvTransferDialogs(
+                                    uiState = csvUiState,
+                                    onConfirmExportWarning = ::launchCsvExportPicker,
+                                    onBackupBeforeImport = {
+                                        csvTransferViewModel.cancelActiveDialog()
+                                        launchBackupFilePicker()
+                                    },
+                                    onChooseImportFile = ::launchCsvImportPicker,
+                                    onNameColumnChange = csvTransferViewModel::updateNameColumn,
+                                    onPhoneColumnChange = csvTransferViewModel::updatePhoneColumn,
+                                    onBalanceColumnChange = csvTransferViewModel::updateBalanceColumn,
+                                    onHasHeaderRowChange = csvTransferViewModel::updateHasHeaderRow,
+                                    onProceedToPreview = csvTransferViewModel::proceedToImportPreview,
+                                    onToggleIncludeDuplicates = csvTransferViewModel::toggleIncludeDuplicates,
+                                    onBackToMapping = csvTransferViewModel::returnToMappingFromPreview,
+                                    onConfirmImport = {
+                                        csvTransferViewModel.confirmImport(state.csvStore)
+                                    },
+                                    onCancelDialog = csvTransferViewModel::cancelActiveDialog,
+                                    onDismissCleanupWarning = csvTransferViewModel::dismissCleanupWarningDialog,
+                                    onDismissDestinationRejected = csvTransferViewModel::dismissDestinationRejectedDialog,
+                                    onDismissErrorDialog = csvTransferViewModel::dismissErrorDialog,
+                                )
                             }
                         }
                     }
@@ -164,13 +234,34 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun launchBackupFilePicker() {
-        if (backupRestoreViewModel.uiState.value.isBusy) return
+        if (backupRestoreViewModel.uiState.value.isBusy || csvTransferViewModel.uiState.value.isBusy) return
         createBackupDocumentLauncher.launch(BackupReminderPolicy.buildSuggestedBackupFileName())
     }
 
     private fun launchRestoreFilePicker() {
-        if (backupRestoreViewModel.uiState.value.isBusy) return
+        if (backupRestoreViewModel.uiState.value.isBusy || csvTransferViewModel.uiState.value.isBusy) return
         openBackupDocumentLauncher.launch(arrayOf("*/*"))
+    }
+
+    private fun launchCsvExportPicker(exportType: CsvExportType) {
+        if (backupRestoreViewModel.uiState.value.isBusy || csvTransferViewModel.uiState.value.isBusy) return
+        csvTransferViewModel.prepareExportPicker(exportType)
+        createCsvDocumentLauncher.launch(CsvFileNaming.buildSuggestedFileName(exportType))
+    }
+
+    private fun launchCsvImportPicker() {
+        if (backupRestoreViewModel.uiState.value.isBusy || csvTransferViewModel.uiState.value.isBusy) return
+        csvTransferViewModel.cancelActiveDialog()
+        openCsvDocumentLauncher.launch(
+            arrayOf(
+                "text/csv",
+                "text/comma-separated-values",
+                "text/tab-separated-values",
+                "text/plain",
+                "application/vnd.ms-excel",
+                "*/*",
+            ),
+        )
     }
 
     private fun promptUnlock() {

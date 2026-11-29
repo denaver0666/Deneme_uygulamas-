@@ -8,6 +8,7 @@ import com.yunusemredogan.veresiye.data.local.LocalLedgerRepository
 import com.yunusemredogan.veresiye.data.local.VeresiyeDatabaseProvider
 import com.yunusemredogan.veresiye.domain.model.DatabaseErrorCode
 import com.yunusemredogan.veresiye.domain.repository.LedgerBackupStore
+import com.yunusemredogan.veresiye.domain.repository.LedgerCsvStore
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,13 +21,14 @@ sealed interface AppDatabaseState {
     data class Ready(
         val repository: LedgerRepository,
         val backupStore: LedgerBackupStore,
+        val csvStore: LedgerCsvStore,
     ) : AppDatabaseState
     data class Error(val code: DatabaseErrorCode) : AppDatabaseState
 }
 
 /**
  * Şifreli yerel veritabanını arka planda açar ve hazır olduğunda uygulamaya
- * LedgerRepository ve LedgerBackupStore sağlar. Hata halinde veritabanını asla sıfırlamaz.
+ * LedgerRepository, LedgerBackupStore ve LedgerCsvStore sağlar. Hata halinde veritabanını asla sıfırlamaz.
  */
 class VeresiyeAppViewModel(
     application: Application,
@@ -54,6 +56,7 @@ class VeresiyeAppViewModel(
                     AppDatabaseState.Ready(
                         repository = repo,
                         backupStore = repo,
+                        csvStore = repo,
                     )
                 }
                 is DatabaseOpenResult.Failed -> {

@@ -327,4 +327,95 @@
     <string name="error_backup_record_counts_failed">Mevcut kayıt sayısı okunamadığı için geri yükleme durduruldu. Mevcut kayıtlarınıza dokunulmadı; lütfen tekrar deneyin.</string>
     <string name="error_backup_io_failure">Dosya okunamadı veya yazılamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
     <string name="error_backup_db_restore_failed">Geri yükleme sırasında veritabanı hatası oluştu. Eski verileriniz aynen korundu.</string>
+
+    <!-- 6. Aşama: Excel / CSV Dışa ve İçe Aktarma -->
+    <string name="cd_csv_icon">CSV aktarım simgesi</string>
+    <string name="settings_csv_title">Excel / CSV Aktarımı</string>
+    <string name="settings_csv_desc">Müşteri listenizi ve hesap hareketlerinizi Türkçe Excel uyumlu CSV dosyası olarak dışa aktarın veya mevcut listenizi devir bakiyesiyle içe aktarın.</string>
+    <string name="action_csv_export_customers">Müşteri Listesini Dışa Aktar (CSV)</string>
+    <string name="action_csv_export_entries">Hareket Listesini Dışa Aktar (CSV)</string>
+    <string name="action_csv_import_customers">Müşteri İçe Aktar (CSV)</string>
+    <string name="action_csv_download_template">Örnek Boş Şablon İndir (CSV)</string>
+
+    <!-- CSV Dışa Aktarma Şifresiz Veri Uyarısı -->
+    <string name="dialog_csv_export_warning_title">Şifresiz Dosya Uyarısı</string>
+    <string name="dialog_csv_export_warning_customers_body">CSV şifresizdir ve kişisel veri içerir; yedek yerine geçmez.\n\nAktif ve arşivli tüm müşteriler (ad, telefon, bakiye ve arşiv durumu) seçeceğiniz konuma kaydedilecektir.</string>
+    <string name="dialog_csv_export_warning_entries_body">CSV şifresizdir ve kişisel veri içerir; yedek yerine geçmez.\n\nArşivli müşteriler ve iptal kayıtları dahil tüm hesap hareketleri seçeceğiniz konuma kaydedilecektir.</string>
+    <string name="action_csv_continue_export">Anladım, Dosya Konumu Seç</string>
+
+    <!-- CSV İçe Aktarma Başlangıç ve Yetki Uyarısı -->
+    <string name="dialog_csv_import_notice_title">CSV ile Müşteri İçe Aktar</string>
+    <string name="dialog_csv_import_authority_warning">Yalnızca kendi verinizi veya aktarma yetkiniz olan verileri yükleyin.</string>
+    <string name="dialog_csv_import_scope_desc">• Yalnızca müşteri ve devir bakiyesi eklenir; mevcut kayıtlar asla değiştirilmez veya silinmez.\n• Pozitif bakiye \"Devir\" notlu borç, negatif bakiye \"Devir\" notlu tahsilat olarak işlenir; sıfır veya boş bakiyede hareket açılmaz.\n• Desteklenen sınırlar: en fazla 5 MB ve 5.000 satır (UTF-8 veya Windows-1254; noktalı virgül, virgül veya sekme ayraçlı).</string>
+    <string name="dialog_csv_import_backup_recommend">Defterinizde şu an %1$d müşteri ve %2$d hareket bulunuyor. İçe aktarmaya başlamadan önce şifreli yedek almanız önerilir.</string>
+    <string name="action_csv_backup_first">Önce Yedek Al</string>
+    <string name="action_csv_choose_file">CSV Dosyası Seç</string>
+
+    <!-- CSV Sütun Eşleştirme Penceresi -->
+    <string name="dialog_csv_mapping_title">Sütunları Eşleştirin</string>
+    <string name="csv_mapping_detected_info">Algılanan biçim: %1$s • Ayraç: %2$s • %3$d satır</string>
+    <string name="csv_encoding_utf8_bom">UTF-8 (BOM)</string>
+    <string name="csv_encoding_utf8">UTF-8</string>
+    <string name="csv_encoding_win1254">Windows-1254 (Türkçe)</string>
+    <string name="csv_delimiter_semicolon">Noktalı virgül (;)</string>
+    <string name="csv_delimiter_comma">Virgül (,)</string>
+    <string name="csv_delimiter_tab">Sekme (Tab)</string>
+    <string name="csv_mapping_header_toggle">İlk satır başlık satırıdır</string>
+    <string name="csv_mapping_name_label">Ad Soyad Sütunu (Zorunlu)</string>
+    <string name="csv_mapping_phone_label">Telefon Sütunu (İsteğe Bağlı)</string>
+    <string name="csv_mapping_balance_label">Devir Bakiyesi Sütunu (İsteğe Bağlı)</string>
+    <string name="csv_mapping_column_none">Kullanma (Atla)</string>
+    <string name="csv_mapping_column_numbered">Sütun %1$d: %2$s</string>
+    <string name="csv_mapping_column_unnamed">Sütun %1$d</string>
+    <string name="csv_mapping_sample_title">Örnek Satırlar</string>
+    <string name="action_csv_show_preview">Önizlemeyi Gör</string>
+
+    <!-- CSV İçe Aktarma Önizleme Penceresi -->
+    <string name="dialog_csv_preview_title">İçe Aktarma Önizlemesi</string>
+    <string name="csv_preview_to_import_label">Eklenecek müşteri</string>
+    <string name="csv_preview_skipped_label">Atlanacak (aynı isim)</string>
+    <string name="csv_preview_invalid_label">Hatalı satır</string>
+    <string name="csv_preview_total_debt_label">Toplam devir borç</string>
+    <string name="csv_preview_total_credit_label">Toplam devir alacak</string>
+    <string name="csv_preview_count_value">%1$d satır</string>
+    <string name="csv_preview_append_only_notice">Yalnızca yeni kayıt eklenir; mevcut müşteri ve hareketleriniz değiştirilmez. Tüm ekleme tek işlemde yapılır, hata olursa hiçbiri eklenmez.</string>
+    <string name="csv_preview_include_duplicates_label">Aynı isimdekileri de ekle</string>
+    <string name="csv_preview_include_duplicates_desc">Açık olduğunda mevcut defterdeki veya dosya içindeki aynı isimli müşteriler atlanmaz, yeni müşteri olarak eklenir.</string>
+    <string name="csv_preview_invalid_section_title">Hatalı Satırlar (%1$d)</string>
+    <string name="csv_preview_skipped_section_title">Atlanan Satırlar (%1$d)</string>
+    <string name="csv_preview_more_rows_notice">… ve %1$d satır daha</string>
+    <string name="csv_preview_no_importable_rows">Eklenecek geçerli satır bulunamadı. Sütun eşleştirmesini kontrol edin veya CSV dosyasını düzeltin.</string>
+    <string name="action_csv_back_to_mapping">Eşleştirmeye Dön</string>
+    <string name="action_csv_confirm_import">%1$d Müşteriyi İçe Aktar</string>
+
+    <!-- Satır Bazlı Atlanma / Hata Nedenleri -->
+    <string name="csv_row_line_prefix">Satır %1$d: %2$s</string>
+    <string name="csv_skip_duplicate_existing">\"%1$s\" adıyla defterde zaten kayıtlı müşteri var.</string>
+    <string name="csv_skip_duplicate_in_file">\"%1$s\" adı bu dosya içinde daha önce geçti.</string>
+    <string name="csv_err_missing_name_col">Seçilen ad sütunu bu satırda bulunmuyor.</string>
+    <string name="csv_err_blank_name">Müşteri adı boş bırakılamaz.</string>
+    <string name="csv_err_ambiguous_amount">Belirsiz bakiye (\"%1$s\"): kuruş ayırıcı olarak virgül kullanın (ör. 12,50).</string>
+    <string name="csv_err_too_many_decimals">Bakiye en fazla 2 kuruş basamağı içerebilir (\"%1$s\").</string>
+    <string name="csv_err_amount_too_large">Bakiye izin verilen üst sınırı aşıyor (\"%1$s\").</string>
+    <string name="csv_err_invalid_amount">Geçersiz bakiye biçimi (\"%1$s\").</string>
+
+    <!-- İlerleme ve Temizlik Uyarıları -->
+    <string name="csv_progress_exporting">CSV dosyası hazırlanıyor ve kaydediliyor…</string>
+    <string name="csv_progress_reading">CSV dosyası okunuyor ve kontrol ediliyor…</string>
+    <string name="csv_progress_importing">Müşteriler tek işlemde veritabanına ekleniyor…</string>
+    <string name="dialog_csv_cleanup_warning_body">Dışa aktarma tamamlanamadığı için oluşturulan dosya otomatik olarak silinemedi. Bilginiz olsun: bu dosya geçerli bir CSV dışa aktarımı değil; Dosyalar uygulamasından silebilirsiniz.</string>
+
+    <!-- CSV Başarı ve Hata Mesajları -->
+    <string name="msg_csv_export_customers_success">Müşteri listesi CSV olarak dışa aktarıldı.</string>
+    <string name="msg_csv_export_entries_success">Hareket listesi CSV olarak dışa aktarıldı.</string>
+    <string name="msg_csv_export_template_success">Örnek CSV şablonu kaydedildi.</string>
+    <string name="msg_csv_import_success">%1$d müşteri başarıyla içe aktarıldı.</string>
+    <string name="dialog_csv_error_title">CSV İşlemi Tamamlanamadı</string>
+    <string name="error_csv_file_too_large">CSV dosyası 5 MB sınırını aştığı için işleme alınmadı.</string>
+    <string name="error_csv_too_many_rows">CSV dosyası 5.000 veri satırı sınırını aştığı için işleme alınmadı.</string>
+    <string name="error_csv_empty_file">CSV dosyasında içe aktarılacak satır bulunamadı.</string>
+    <string name="error_csv_malformed">CSV dosyasının tırnak veya satır yapısı bozuk. Lütfen dosyayı kontrol edin.</string>
+    <string name="error_csv_db_read_failed">Veritabanı kayıtları okunamadığı için işlem durduruldu. Kayıtlarınıza dokunulmadı.</string>
+    <string name="error_csv_db_write_failed">İçe aktarma sırasında veritabanı hatası oluştu. Hiçbir kayıt eklenmedi, mevcut verileriniz korundu.</string>
+    <string name="error_csv_io_failure">CSV dosyası okunamadı veya yazılamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
 </resources>

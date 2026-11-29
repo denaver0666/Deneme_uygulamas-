@@ -72,6 +72,7 @@ import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
+import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 import com.yunusemredogan.veresiye.ui.settings.SettingsTabContent
@@ -82,6 +83,7 @@ fun CustomerListScreen(
     uiState: CustomerListUiState,
     settingsUiState: AppLockAndSettingsUiState,
     backupUiState: BackupRestoreUiState = BackupRestoreUiState(),
+    csvUiState: CsvTransferUiState = CsvTransferUiState(),
     onTabSelected: (MainTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -98,10 +100,15 @@ fun CustomerListScreen(
     onNotificationPermissionDenied: () -> Unit,
     onStartBackup: () -> Unit = {},
     onStartRestore: () -> Unit = {},
+    onExportCustomersCsv: () -> Unit = {},
+    onExportEntriesCsv: () -> Unit = {},
+    onStartCsvImport: () -> Unit = {},
+    onDownloadCsvTemplate: () -> Unit = {},
     onDismissBackupReminder: () -> Unit = {},
     onSnackbarShown: () -> Unit,
     onSettingsMessageShown: () -> Unit,
     onBackupMessageShown: () -> Unit = {},
+    onCsvMessageShown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -133,6 +140,18 @@ fun CustomerListScreen(
         val messageRes = backupUiState.statusMessageRes ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(messageRes))
         onBackupMessageShown()
+    }
+
+    LaunchedEffect(csvUiState.statusMessage, isAppLocked) {
+        if (isAppLocked) return@LaunchedEffect
+        val status = csvUiState.statusMessage ?: return@LaunchedEffect
+        val formatted = if (status.argInt != null) {
+            context.getString(status.messageRes, status.argInt)
+        } else {
+            context.getString(status.messageRes)
+        }
+        snackbarHostState.showSnackbar(formatted)
+        onCsvMessageShown()
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -209,8 +228,13 @@ fun CustomerListScreen(
                                 onDueNotificationsToggle = onDueNotificationsToggle,
                                 onNotificationPermissionDenied = onNotificationPermissionDenied,
                                 isBackupBusy = backupUiState.isBusy,
+                                isCsvBusy = csvUiState.isBusy,
                                 onStartBackup = onStartBackup,
                                 onStartRestore = onStartRestore,
+                                onExportCustomersCsv = onExportCustomersCsv,
+                                onExportEntriesCsv = onExportEntriesCsv,
+                                onStartCsvImport = onStartCsvImport,
+                                onDownloadCsvTemplate = onDownloadCsvTemplate,
                             )
                         }
                         MainTab.ABOUT -> {
