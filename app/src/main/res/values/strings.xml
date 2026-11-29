@@ -246,4 +246,81 @@
     <string name="notification_channel_due_name">Vade Hatırlatmaları</string>
     <string name="notification_channel_due_desc">Vadesi gelen kayıtlar için gizli günlük hatırlatma bildirimi.</string>
     <string name="notification_due_generic_body">Vadesi gelen kayıtlar var</string>
+
+    <!-- 5. Aşama: Şifreli Yedekleme ve Geri Yükleme -->
+    <string name="cd_backup_icon">Şifreli yedekleme simgesi</string>
+    <string name="cd_password_visibility">Şifreyi göster veya gizle</string>
+    <string name="settings_backup_title">Şifreli Yedekleme</string>
+    <string name="settings_backup_desc">Tüm müşterilerinizi (arşivliler dahil) ve hesap hareketlerinizi kendi belirlediğiniz şifreyle korunan tek bir dosya olarak kaydedin veya geri yükleyin.</string>
+    <string name="settings_last_backup_label">Son yedek: %1$s</string>
+    <string name="settings_last_backup_never">Son yedek: Henüz yedek alınmadı</string>
+    <string name="action_backup_now">Yedek Al</string>
+    <string name="action_restore_backup">Yedekten Geri Yükle</string>
+
+    <!-- 7 Günlük Yedek Hatırlatıcısı -->
+    <string name="backup_reminder_title">Yedek Alma Zamanı</string>
+    <string name="backup_reminder_never_desc">Kayıtlarınız var ancak 7 günden uzun süredir yedek alınmadı. Telefon kaybolursa veya bozulursa verilerinizi koruyabilmek için şifreli yedek alın.</string>
+    <string name="backup_reminder_overdue_desc">Son yedeğinizin üzerinden 7 günden fazla geçti (Son yedek: %1$s). Güncel bir yedek almanız önerilir.</string>
+    <string name="action_backup_reminder_later">Şimdi Değil</string>
+
+    <!-- Yedek Alma Şifre Penceresi -->
+    <string name="dialog_backup_password_title">Yedek Şifresi Belirleyin</string>
+    <string name="dialog_backup_password_warning">Şifreyi unutursanız yedek açılamaz. Bu şifre uygulamada saklanmaz; güvenli bir yere not edin.</string>
+    <string name="field_backup_password_label">Yedek Şifresi (En az 8 karakter)</string>
+    <string name="field_backup_password_confirm_label">Yedek Şifresi (Tekrar)</string>
+    <string name="error_backup_password_too_short">Şifre en az 8 karakter olmalıdır.</string>
+    <string name="error_backup_password_mismatch">Girdiğiniz iki şifre birbiriyle eşleşmiyor.</string>
+    <string name="action_encrypt_and_save_backup">Şifrele ve Yedekle</string>
+
+    <!-- Yedekten Geri Yükleme Şifre Penceresi -->
+    <string name="dialog_restore_password_title">Yedek Şifresini Girin</string>
+    <string name="dialog_restore_password_desc">Seçtiğiniz yedek dosyası önce tamamen çözülüp doğrulanacak, ardından özet gösterilecektir. Hatalı dosyada mevcut kayıtlarınıza dokunulmaz.</string>
+    <string name="field_restore_password_label">Yedek Şifresi</string>
+    <string name="error_restore_password_empty">Lütfen yedek şifresini girin.</string>
+    <string name="action_decrypt_and_inspect_backup">Yedeği Kontrol Et</string>
+
+    <!-- Geri Yükleme Özet ve İkinci Onay Pencereleri -->
+    <string name="dialog_restore_summary_title">Yedek Özeti</string>
+    <string name="restore_summary_date_label">Yedek Tarihi</string>
+    <string name="restore_summary_customers_label">Müşteri Sayısı</string>
+    <string name="restore_summary_customers_value">%1$d müşteri (%2$d arşivli)</string>
+    <string name="restore_summary_customers_value_no_archived">%1$d müşteri</string>
+    <string name="restore_summary_entries_label">Hareket Sayısı</string>
+    <string name="restore_summary_entries_value">%1$d hareket</string>
+    <string name="restore_summary_receivable_label">Toplam Alacak</string>
+    <string name="restore_replace_mode_notice">Bu işlem birleştirme yapmaz; geri yükleme onaylandığında mevcut kayıtların yerine bu yedek yazılır.</string>
+    <string name="restore_existing_data_warning">Defterinizde şu an %1$d müşteri ve %2$d hareket bulunuyor. Devam etmeden önce mevcut kayıtlarınızın yedeğini almanız önerilir.</string>
+    <string name="action_backup_current_first">Önce Mevcut Veriyi Yedekle</string>
+    <string name="action_continue_to_replace">Devam Et (Yerine Yaz)</string>
+    <string name="action_restore_empty_db_now">Yedeği Geri Yükle</string>
+
+    <string name="dialog_restore_final_confirm_title">Mevcut Kayıtların Yerine Yazılsın mı?</string>
+    <string name="dialog_restore_final_confirm_desc">Mevcut %1$d müşteri ve %2$d hareket tamamen silinip yerine %3$s tarihli yedekteki %4$d müşteri ve %5$d hareket yazılacaktır. Bu işlem geri alınamaz.</string>
+    <string name="action_confirm_replace_all">Evet, Yerine Yaz</string>
+
+    <!-- İlerleme Göstergesi -->
+    <string name="backup_progress_title">Lütfen Bekleyin</string>
+    <string name="backup_progress_encrypting">Yedek şifreleniyor, dosyaya yazılıyor ve geri okunup doğrulanıyor…</string>
+    <string name="backup_progress_decrypting">Yedek dosyası çözülüyor ve bütünlüğü kontrol ediliyor…</string>
+    <string name="backup_progress_restoring">Kayıtlar tek işlemde geri yükleniyor…</string>
+
+    <!-- Yarım / Boş Dosya Temizlik Uyarısı -->
+    <string name="dialog_backup_cleanup_warning_title">Geçersiz Dosya Uyarısı</string>
+    <string name="dialog_backup_cleanup_warning_body">İşlem tamamlanamadığı için oluşturulan dosya otomatik olarak silinemedi. Bilginiz olsun: bu dosya geçerli yedek değil; telefonunuzun Dosyalar uygulamasından silebilirsiniz.</string>
+    <string name="action_understood">Anladım</string>
+
+    <!-- Yedekleme / Geri Yükleme Hata ve Başarı Mesajları -->
+    <string name="msg_backup_success">Şifreli yedek oluşturuldu ve geri okunarak doğrulandı.</string>
+    <string name="msg_restore_success">Yedek başarıyla geri yüklendi.</string>
+    <string name="error_backup_invalid_magic">Seçilen dosya geçerli bir Veresiye Defteri yedeği değil.</string>
+    <string name="error_backup_future_version">Bu yedek dosyasının sürümü (%1$d) uygulamanın bu sürümünden daha yeni. Uygulamayı güncelledikten sonra tekrar deneyin.</string>
+    <string name="error_backup_invalid_header">Yedek dosyasının başlığı bozuk veya tanınmıyor. Mevcut kayıtlarınıza dokunulmadı.</string>
+    <string name="error_backup_invalid_iterations">Yedek dosyasının güvenlik parametreleri geçersiz olduğu için reddedildi. Mevcut kayıtlarınıza dokunulmadı.</string>
+    <string name="error_backup_truncated">Yedek dosyası eksik veya yarım kalmış. Mevcut kayıtlarınıza dokunulmadı.</string>
+    <string name="error_backup_file_too_large">Dosya boyutu 20 MB sınırını aştığı için işleme alınmadı.</string>
+    <string name="error_backup_wrong_password_or_corrupt">Şifre yanlış veya yedek dosyası bozulmuş / değiştirilmiş. Mevcut kayıtlarınıza dokunulmadı.</string>
+    <string name="error_backup_corrupted_payload">Yedek içindeki kayıtlar tutarsız veya bozuk (ör. hatalı iptal bağlantısı). Mevcut kayıtlarınıza dokunulmadı.</string>
+    <string name="error_backup_readback_mismatch">Yedek dosyası yazıldıktan sonra geri okunup doğrulanamadı. Lütfen başka bir konum seçip tekrar deneyin.</string>
+    <string name="error_backup_io_failure">Dosya okunamadı veya yazılamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
+    <string name="error_backup_db_restore_failed">Geri yükleme sırasında veritabanı hatası oluştu. Eski verileriniz aynen korundu.</string>
 </resources>

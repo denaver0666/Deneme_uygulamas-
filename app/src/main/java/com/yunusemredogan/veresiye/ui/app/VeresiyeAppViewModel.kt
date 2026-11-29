@@ -7,6 +7,7 @@ import com.yunusemredogan.veresiye.data.local.DatabaseOpenResult
 import com.yunusemredogan.veresiye.data.local.LocalLedgerRepository
 import com.yunusemredogan.veresiye.data.local.VeresiyeDatabaseProvider
 import com.yunusemredogan.veresiye.domain.model.DatabaseErrorCode
+import com.yunusemredogan.veresiye.domain.repository.LedgerBackupStore
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,13 +17,16 @@ import kotlinx.coroutines.launch
 
 sealed interface AppDatabaseState {
     data object Loading : AppDatabaseState
-    data class Ready(val repository: LedgerRepository) : AppDatabaseState
+    data class Ready(
+        val repository: LedgerRepository,
+        val backupStore: LedgerBackupStore,
+    ) : AppDatabaseState
     data class Error(val code: DatabaseErrorCode) : AppDatabaseState
 }
 
 /**
  * Şifreli yerel veritabanını arka planda açar ve hazır olduğunda uygulamaya
- * LedgerRepository sağlar. Hata halinde veritabanını asla sıfırlamaz.
+ * LedgerRepository ve LedgerBackupStore sağlar. Hata halinde veritabanını asla sıfırlamaz.
  */
 class VeresiyeAppViewModel(
     application: Application,
@@ -46,7 +50,11 @@ class VeresiyeAppViewModel(
             val result = VeresiyeDatabaseProvider.openEncryptedDatabase(getApplication())
             _databaseState.value = when (result) {
                 is DatabaseOpenResult.Opened -> {
-                    AppDatabaseState.Ready(LocalLedgerRepository(result.database))
+                    val repo = LocalLedgerRepository(result.database)
+                    AppDatabaseState.Ready(
+                        repository = repo,
+                        backupStore = repo,
+                    )
                 }
                 is DatabaseOpenResult.Failed -> {
                     AppDatabaseState.Error(result.errorCode)

@@ -25,6 +25,7 @@ data class AppLockAndSettingsUiState(
     val isSettingsLoaded: Boolean = false,
     val appLockEnabled: Boolean = false,
     val dueNotificationsEnabled: Boolean = false,
+    val lastBackupAtMillis: Long? = null,
     val isLocked: Boolean = false,
     val isDeviceSecure: Boolean = true,
     val lockFailureReason: LockAuthFailureReason = LockAuthFailureReason.NONE,
@@ -54,9 +55,6 @@ class AppLockViewModel(
 
     private val sessionController = AppLockSessionController(clockMillisProvider = clockMillisProvider)
 
-    @Volatile
-    private var isSettingsAuthInProgress: Boolean = false
-
     private val _uiState = MutableStateFlow(
         AppLockAndSettingsUiState(
             isDeviceSecure = DeviceAuthenticator.isDeviceSecure(application),
@@ -77,6 +75,7 @@ class AppLockViewModel(
                         isSettingsLoaded = true,
                         appLockEnabled = settings.appLockEnabled,
                         dueNotificationsEnabled = settings.dueNotificationsEnabled,
+                        lastBackupAtMillis = settings.lastBackupAtMillis,
                         isLocked = locked,
                         isDeviceSecure = deviceSecure,
                         lockPromptRequestId = if (shouldAutoPrompt) {
@@ -90,8 +89,11 @@ class AppLockViewModel(
         }
     }
 
+    /**
+     * Ayarlar'daki kilit doğrulama penceresi açıkken bile uygulama arka plana alınırsa
+     * zaman damgası her zaman kaydedilir; 60 saniye kuralı asla atlanmaz.
+     */
     fun onAppBackgrounded(isChangingConfigurations: Boolean) {
-        if (isSettingsAuthInProgress) return
         sessionController.onAppBackgrounded(isChangingConfigurations = isChangingConfigurations)
     }
 
@@ -196,16 +198,15 @@ class AppLockViewModel(
         }
     }
 
-    fun beginSettingsAuthentication() {
-        isSettingsAuthInProgress = true
-    }
-
     fun onSettingsAppLockAuthResult(
         targetEnabled: Boolean,
         result: DeviceAuthResult,
         isDeviceSecure: Boolean,
     ) {
-        isSettingsAuthInProgress = false
+        // Arka planda 60 saniye geçip uygulama zaten kilitlendiyse eski ayar istemi sonucu yok sayılır.
+        if (_uiState.value.isLocked) {
+            return
+        }
         when (result) {
             DeviceAuthResult.Succeeded -> {
                 viewModelScope.launch {
@@ -315,6 +316,17 @@ class AppLockViewModel(
                 dueNotificationsEnabled = false,
                 showNotificationPermissionDeniedWarning = true,
             )
+        }
+    }
+
+    fun recordBackupCompleted(timestampMillis: Long) {
+        viewModelScope.launch {
+            val saved = runCatchingSafe {
+                settingsStore.setLastBackupAtMillis(timestampMillis)
+            }
+            if (saved.isSuccess) {
+                _uiState.update { it.copy(lastBackupAtMillis = timestampMillis) }
+            }
         }
     }
 

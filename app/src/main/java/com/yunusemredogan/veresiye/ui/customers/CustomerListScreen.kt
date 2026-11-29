@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -50,6 +52,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -65,8 +68,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 import com.yunusemredogan.veresiye.ui.settings.SettingsTabContent
@@ -76,6 +81,7 @@ import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 fun CustomerListScreen(
     uiState: CustomerListUiState,
     settingsUiState: AppLockAndSettingsUiState,
+    backupUiState: BackupRestoreUiState = BackupRestoreUiState(),
     onTabSelected: (MainTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -90,8 +96,12 @@ fun CustomerListScreen(
     onRequestAppLockToggle: (Boolean) -> Unit,
     onDueNotificationsToggle: (Boolean) -> Unit,
     onNotificationPermissionDenied: () -> Unit,
+    onStartBackup: () -> Unit = {},
+    onStartRestore: () -> Unit = {},
+    onDismissBackupReminder: () -> Unit = {},
     onSnackbarShown: () -> Unit,
     onSettingsMessageShown: () -> Unit,
+    onBackupMessageShown: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -116,6 +126,13 @@ fun CustomerListScreen(
         val messageRes = settingsUiState.settingsMessageRes ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(messageRes))
         onSettingsMessageShown()
+    }
+
+    LaunchedEffect(backupUiState.statusMessageRes, isAppLocked) {
+        if (isAppLocked) return@LaunchedEffect
+        val messageRes = backupUiState.statusMessageRes ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(context.getString(messageRes))
+        onBackupMessageShown()
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -191,6 +208,9 @@ fun CustomerListScreen(
                                 onRequestAppLockToggle = onRequestAppLockToggle,
                                 onDueNotificationsToggle = onDueNotificationsToggle,
                                 onNotificationPermissionDenied = onNotificationPermissionDenied,
+                                isBackupBusy = backupUiState.isBusy,
+                                onStartBackup = onStartBackup,
+                                onStartRestore = onStartRestore,
                             )
                         }
                         MainTab.ABOUT -> {
@@ -199,9 +219,13 @@ fun CustomerListScreen(
                         MainTab.CUSTOMERS, MainTab.ARCHIVE -> {
                             CustomerDirectoryContent(
                                 uiState = uiState,
+                                lastBackupAtMillis = settingsUiState.lastBackupAtMillis,
+                                isBackupBusy = backupUiState.isBusy,
                                 onSearchQueryChange = onSearchQueryChange,
                                 onClearSearch = onClearSearch,
                                 onCustomerClick = onCustomerClick,
+                                onStartBackup = onStartBackup,
+                                onDismissBackupReminder = onDismissBackupReminder,
                             )
                         }
                     }
@@ -395,11 +419,33 @@ private fun MainNavigationRail(
 @Composable
 private fun CustomerDirectoryContent(
     uiState: CustomerListUiState,
+    lastBackupAtMillis: Long?,
+    isBackupBusy: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onCustomerClick: (Long) -> Unit,
+    onStartBackup: () -> Unit,
+    onDismissBackupReminder: () -> Unit,
 ) {
     val isArchiveTab = uiState.selectedTab == MainTab.ARCHIVE
+    val showBackupReminder = remember(
+        isArchiveTab,
+        uiState.isLoaded,
+        uiState.hasAnyRecords,
+        uiState.earliestCustomerCreatedAtMillis,
+        uiState.isBackupReminderDismissed,
+        lastBackupAtMillis,
+    ) {
+        !isArchiveTab &&
+            uiState.isLoaded &&
+            !uiState.isBackupReminderDismissed &&
+            BackupReminderPolicy.shouldRemindBackup(
+                hasAnyRecords = uiState.hasAnyRecords,
+                earliestCustomerCreatedAtMillis = uiState.earliestCustomerCreatedAtMillis,
+                lastBackupAtMillis = lastBackupAtMillis,
+                nowMillis = System.currentTimeMillis(),
+            )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -422,6 +468,17 @@ private fun CustomerDirectoryContent(
                     totalReceivableKurus = uiState.totalReceivableKurus,
                     activeCount = uiState.activeCount,
                     debtorCount = uiState.debtorCount,
+                )
+            }
+        }
+
+        if (showBackupReminder) {
+            item(key = "backup_reminder_card") {
+                BackupReminderCard(
+                    lastBackupAtMillis = lastBackupAtMillis,
+                    isBackupBusy = isBackupBusy,
+                    onBackupClick = onStartBackup,
+                    onDismissClick = onDismissBackupReminder,
                 )
             }
         }
@@ -494,6 +551,88 @@ private fun CustomerDirectoryContent(
                     item = item,
                     onClick = { onCustomerClick(item.customer.id) },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupReminderCard(
+    lastBackupAtMillis: Long?,
+    isBackupBusy: Boolean,
+    onBackupClick: () -> Unit,
+    onDismissClick: () -> Unit,
+) {
+    val semanticColors = VeresiyeTheme.semanticColors
+    val formattedLastBackup = remember(lastBackupAtMillis) {
+        lastBackupAtMillis?.let { BackupReminderPolicy.formatLocalDateTimeTurkish(it) }
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("backup_reminder_card"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = semanticColors.warningContainer,
+        ),
+        border = BorderStroke(1.dp, semanticColors.warning.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Backup,
+                    contentDescription = stringResource(R.string.cd_backup_icon),
+                    tint = semanticColors.warning,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.backup_reminder_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = semanticColors.onWarningContainer,
+                )
+            }
+
+            Text(
+                text = if (formattedLastBackup != null) {
+                    stringResource(R.string.backup_reminder_overdue_desc, formattedLastBackup)
+                } else {
+                    stringResource(R.string.backup_reminder_never_desc)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = semanticColors.onWarningContainer,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onDismissClick,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("backup_reminder_dismiss_button"),
+                ) {
+                    Text(stringResource(R.string.action_backup_reminder_later))
+                }
+                Button(
+                    onClick = onBackupClick,
+                    enabled = !isBackupBusy,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("backup_reminder_action_button"),
+                ) {
+                    Text(stringResource(R.string.action_backup_now))
+                }
             }
         }
     }

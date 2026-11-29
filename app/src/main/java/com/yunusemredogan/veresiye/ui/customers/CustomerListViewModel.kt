@@ -46,6 +46,9 @@ data class CustomerListUiState(
     val activeCount: Int = 0,
     val debtorCount: Int = 0,
     val archivedCount: Int = 0,
+    val hasAnyRecords: Boolean = false,
+    val earliestCustomerCreatedAtMillis: Long? = null,
+    val isBackupReminderDismissed: Boolean = false,
     val searchQuery: String = "",
     val visibleCustomers: List<CustomerWithBalance> = emptyList(),
     val isLoaded: Boolean = false,
@@ -57,6 +60,7 @@ data class CustomerListUiState(
 private data class CustomerListControls(
     val selectedTab: MainTab = MainTab.CUSTOMERS,
     val searchQuery: String = "",
+    val isBackupReminderDismissed: Boolean = false,
     val addDialog: CustomerFormDialogState? = null,
     val duplicateWarning: DuplicateCustomerWarningState? = null,
     @StringRes val snackbarMessageRes: Int? = null,
@@ -92,6 +96,7 @@ class CustomerListViewModel(
             MainTab.SETTINGS, MainTab.ABOUT -> emptyList()
         }
         val filtered = CustomerSearchFilter.filter(baseList, ctrl.searchQuery)
+        val earliestCustomerCreatedAt = allCustomers.minOfOrNull { it.customer.createdAtMillis }
 
         CustomerListUiState(
             selectedTab = ctrl.selectedTab,
@@ -99,6 +104,9 @@ class CustomerListViewModel(
             activeCount = activeCustomers.size,
             debtorCount = activeCustomers.count { it.balanceKurus > 0L },
             archivedCount = archivedCustomers.size,
+            hasAnyRecords = allCustomers.isNotEmpty(),
+            earliestCustomerCreatedAtMillis = earliestCustomerCreatedAt,
+            isBackupReminderDismissed = ctrl.isBackupReminderDismissed,
             searchQuery = ctrl.searchQuery,
             visibleCustomers = filtered,
             isLoaded = true,
@@ -111,6 +119,10 @@ class CustomerListViewModel(
         started = SharingStarted.Eagerly,
         initialValue = CustomerListUiState(),
     )
+
+    fun dismissBackupReminder() {
+        controls.update { it.copy(isBackupReminderDismissed = true) }
+    }
 
     fun onTabSelected(tab: MainTab) {
         controls.update { it.copy(selectedTab = tab) }

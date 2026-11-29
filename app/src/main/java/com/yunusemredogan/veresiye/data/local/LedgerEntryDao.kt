@@ -55,4 +55,21 @@ interface LedgerEntryDao {
         """,
     )
     suspend fun getActiveCustomerEntriesOnce(): List<LedgerEntryEntity>
+
+    // --- 5. Aşama: Yalnızca şifreli yedekleme ve atomik geri yükleme içindir ---
+
+    @Query("SELECT * FROM ledger_entries ORDER BY id ASC")
+    suspend fun getAllEntriesForBackup(): List<LedgerEntryEntity>
+
+    @Query("SELECT COUNT(*) FROM ledger_entries")
+    suspend fun getEntryCountForBackup(): Int
+
+    @Query("DELETE FROM ledger_entries WHERE reverses_entry_id IS NOT NULL")
+    suspend fun deleteAllReversalEntriesForRestore()
+
+    @Query("DELETE FROM ledger_entries")
+    suspend fun deleteAllRemainingEntriesForRestore()
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertEntriesForRestore(entries: List<LedgerEntryEntity>)
 }

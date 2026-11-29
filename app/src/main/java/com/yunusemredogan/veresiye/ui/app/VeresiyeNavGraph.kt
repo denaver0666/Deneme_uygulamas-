@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
+import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
 import com.yunusemredogan.veresiye.ui.customers.CustomerListScreen
 import com.yunusemredogan.veresiye.ui.customers.CustomerListViewModel
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailScreen
@@ -76,10 +77,14 @@ fun VeresiyeLockContainer(
 fun VeresiyeNavGraph(
     repository: LedgerRepository,
     settingsUiState: AppLockAndSettingsUiState = AppLockAndSettingsUiState(isSettingsLoaded = true),
+    backupUiState: BackupRestoreUiState = BackupRestoreUiState(),
     onRequestAppLockToggle: (Boolean) -> Unit = {},
     onDueNotificationsToggle: (Boolean) -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
+    onStartBackup: () -> Unit = {},
+    onStartRestore: () -> Unit = {},
     onSettingsMessageShown: () -> Unit = {},
+    onBackupMessageShown: () -> Unit = {},
 ) {
     val navController = rememberNavController()
 
@@ -96,6 +101,7 @@ fun VeresiyeNavGraph(
             CustomerListScreen(
                 uiState = uiState,
                 settingsUiState = settingsUiState,
+                backupUiState = backupUiState,
                 onTabSelected = viewModel::onTabSelected,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onClearSearch = viewModel::onClearSearch,
@@ -114,8 +120,12 @@ fun VeresiyeNavGraph(
                 onRequestAppLockToggle = onRequestAppLockToggle,
                 onDueNotificationsToggle = onDueNotificationsToggle,
                 onNotificationPermissionDenied = onNotificationPermissionDenied,
+                onStartBackup = onStartBackup,
+                onStartRestore = onStartRestore,
+                onDismissBackupReminder = viewModel::dismissBackupReminder,
                 onSnackbarShown = viewModel::clearSnackbarMessage,
                 onSettingsMessageShown = onSettingsMessageShown,
+                onBackupMessageShown = onBackupMessageShown,
             )
         }
 

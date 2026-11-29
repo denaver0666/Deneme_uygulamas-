@@ -18,18 +18,24 @@ import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.ValidationReason
+import com.yunusemredogan.veresiye.domain.backup.BackupCryptoResult
+import com.yunusemredogan.veresiye.domain.backup.BackupPayload
+import com.yunusemredogan.veresiye.domain.backup.BackupPayloadValidator
+import com.yunusemredogan.veresiye.domain.repository.LedgerBackupStore
+import com.yunusemredogan.veresiye.domain.repository.LedgerRecordCounts
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Şifreli yerel Room veritabanı üzerinde çalışan LedgerRepository uygulaması.
+ * Şifreli yerel Room veritabanı üzerinde çalışan LedgerRepository ve LedgerBackupStore uygulaması.
  * Tüm yazma işlemleri Room withTransaction içinde atomik olarak yürütülür.
- * Kalıcı silme işlemi yoktur.
+ * Normal defter kullanımında kalıcı silme işlemi yoktur; yalnızca doğrulanmış yedek geri yükleme
+ * tek bir atomik transaction içinde tüm kayıtları değiştirir.
  */
 class LocalLedgerRepository(
     private val database: VeresiyeDatabase,
-) : LedgerRepository {
+) : LedgerRepository, LedgerBackupStore {
 
     private val customerDao: CustomerDao = database.customerDao()
     private val ledgerEntryDao: LedgerEntryDao = database.ledgerEntryDao()
@@ -551,4 +557,105 @@ class LocalLedgerRepository(
             CorrectionResult.AlreadyReversed
         }
     }
+
+    override suspend fun exportBackupSnapshot(
+        exportedAtMillis: Long,
+        appVersionName: String,
+    ): BackupPayload {
+        return database.withTransaction {
+            val customers = customerDao.getAllCustomersForBackup().map { it.toDomain() }
+            val entries = ledgerEntryDao.getAllEntriesForBackup().map { it.toDomain() }
+            BackupPayload(
+                backupFormatVersion = BackupPayloadValidator.SUPPORTED_FORMAT_VERSION,
+                schemaVersion = BackupPayloadValidator.SUPPORTED_SCHEMA_VERSION,
+                exportedAtMillis = exportedAtMillis,
+                appVersionName = appVersionName,
+                customers = customers,
+                ledgerEntries = entries,
+            )
+        }
+    }
+
+    override suspend fun getCurrentRecordCounts(): LedgerRecordCounts {
+        return database.withTransaction {
+            LedgerRecordCounts(
+                customerCount = customerDao.getCustomerCountForBackup(),
+                entryCount = ledgerEntryDao.getEntryCountForBackup(),
+            )
+        }
+    }
+
+    override suspend fun replaceAllDataFromBackup(payload: BackupPayload) {
+        replaceAllDataFromBackupInternal(payload = payload, beforeCommitHook = {})
+    }
+
+    /**
+     * Doğrulanmış yedeği tek bir Room veritabanı işlemi (transaction) içinde geri yükler.
+     * Hata fırlatılırsa SQLite tüm silme ve yazma işlemlerini geri alır; eski veriler aynen kalır.
+     */
+    internal suspend fun replaceAllDataFromBackupInternal(
+        payload: BackupPayload,
+        beforeCommitHook: () -> Unit = {},
+    ) {
+        when (val validation = BackupPayloadValidator.validate(payload)) {
+            is BackupCryptoResult.Failure -> {
+                throw IllegalArgumentException("Doğrulanmamış yedek veritabanına yazılamaz.")
+            }
+            is BackupCryptoResult.Success -> Unit
+        }
+
+        val customerEntities = payload.customers
+            .sortedBy { it.id }
+            .map { customer ->
+                CustomerEntity(
+                    id = customer.id,
+                    name = customer.name,
+                    phone = customer.phone,
+                    isArchived = customer.isArchived,
+                    createdAtMillis = customer.createdAtMillis,
+                    updatedAtMillis = customer.updatedAtMillis,
+                )
+            }
+
+        val primaryEntries = payload.ledgerEntries
+            .filter { it.reversesEntryId == null }
+            .sortedBy { it.id }
+            .map { it.toEntity() }
+
+        val reversalEntries = payload.ledgerEntries
+            .filter { it.reversesEntryId != null }
+            .sortedBy { it.id }
+            .map { it.toEntity() }
+
+        database.withTransaction {
+            // Foreign key (ON DELETE RESTRICT) nedeniyle önce iptal kayıtları, sonra diğer hareketler, en son müşteriler silinir.
+            ledgerEntryDao.deleteAllReversalEntriesForRestore()
+            ledgerEntryDao.deleteAllRemainingEntriesForRestore()
+            customerDao.deleteAllCustomersForRestore()
+
+            if (customerEntities.isNotEmpty()) {
+                customerDao.insertCustomersForRestore(customerEntities)
+            }
+            if (primaryEntries.isNotEmpty()) {
+                ledgerEntryDao.insertEntriesForRestore(primaryEntries)
+            }
+            if (reversalEntries.isNotEmpty()) {
+                ledgerEntryDao.insertEntriesForRestore(reversalEntries)
+            }
+
+            beforeCommitHook()
+        }
+    }
+
+    private fun LedgerEntry.toEntity(): LedgerEntryEntity = LedgerEntryEntity(
+        id = id,
+        customerId = customerId,
+        entryType = entryType,
+        signedAmountKurus = signedAmountKurus,
+        entryDateMillis = entryDateMillis,
+        dueDateMillis = dueDateMillis,
+        note = note,
+        reversesEntryId = reversesEntryId,
+        createdAtMillis = createdAtMillis,
+    )
 }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -16,6 +17,7 @@ import java.io.IOException
 data class AppSettings(
     val appLockEnabled: Boolean = false,
     val dueNotificationsEnabled: Boolean = false,
+    val lastBackupAtMillis: Long? = null,
 )
 
 interface AppSettingsStore {
@@ -23,6 +25,7 @@ interface AppSettingsStore {
     suspend fun getCurrentSettings(): AppSettings
     suspend fun setAppLockEnabled(enabled: Boolean)
     suspend fun setDueNotificationsEnabled(enabled: Boolean)
+    suspend fun setLastBackupAtMillis(timestampMillis: Long)
 }
 
 private val Context.veresiyeSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -30,8 +33,8 @@ private val Context.veresiyeSettingsDataStore: DataStore<Preferences> by prefere
 )
 
 /**
- * Room veritabanı şemasını değiştirmeden kilit ve bildirim aç/kapa tercihlerini
- * cihaz içi DataStore Preferences deposunda saklar. Varsayılan olarak ikisi de kapalıdır.
+ * Room veritabanı şemasını değiştirmeden kilit, bildirim ve son yedek tarihi tercihlerini
+ * cihaz içi DataStore Preferences deposunda saklar. Yedek şifresi hiçbir zaman saklanmaz.
  */
 class AppPreferencesRepository(
     private val context: Context,
@@ -52,6 +55,7 @@ class AppPreferencesRepository(
             AppSettings(
                 appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
                 dueNotificationsEnabled = prefs[KEY_DUE_NOTIFICATIONS_ENABLED] ?: false,
+                lastBackupAtMillis = prefs[KEY_LAST_BACKUP_AT_MILLIS],
             )
         }
 
@@ -71,8 +75,15 @@ class AppPreferencesRepository(
         }
     }
 
+    override suspend fun setLastBackupAtMillis(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LAST_BACKUP_AT_MILLIS] = timestampMillis
+        }
+    }
+
     companion object {
         private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         private val KEY_DUE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("due_notifications_enabled")
+        private val KEY_LAST_BACKUP_AT_MILLIS = longPreferencesKey("last_backup_at_millis")
     }
 }

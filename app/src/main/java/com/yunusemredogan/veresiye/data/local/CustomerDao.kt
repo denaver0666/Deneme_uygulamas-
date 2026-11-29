@@ -77,4 +77,18 @@ interface CustomerDao {
 
     @Query("SELECT * FROM customers WHERE is_archived = 0")
     suspend fun getActiveCustomersOnce(): List<CustomerEntity>
+
+    // --- 5. Aşama: Yalnızca şifreli yedekleme ve atomik geri yükleme içindir ---
+
+    @Query("SELECT * FROM customers ORDER BY id ASC")
+    suspend fun getAllCustomersForBackup(): List<CustomerEntity>
+
+    @Query("SELECT COUNT(*) FROM customers")
+    suspend fun getCustomerCountForBackup(): Int
+
+    @Query("DELETE FROM customers")
+    suspend fun deleteAllCustomersForRestore()
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCustomersForRestore(customers: List<CustomerEntity>)
 }
