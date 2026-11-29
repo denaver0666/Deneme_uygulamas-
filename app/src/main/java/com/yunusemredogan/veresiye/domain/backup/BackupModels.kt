@@ -58,6 +58,9 @@ sealed interface BackupError {
     data object InvalidPasswordOrCorrupted : BackupError
     data class CorruptedPayload(val reason: PayloadCorruptionReason) : BackupError
     data object ReadBackMismatch : BackupError
+    data object ExistingFileNotEmpty : BackupError
+    data object DestinationUnverifiable : BackupError
+    data object RecordCountsReadFailed : BackupError
     data object IoFailure : BackupError
 }
 

@@ -13,12 +13,25 @@ import com.yunusemredogan.veresiye.domain.backup.ValidatedBackup
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
 import java.io.FileOutputStream
 
+sealed interface BackupDestinationCheckResult {
+    /** Seçilen hedefin 0 bayt (boş yeni dosya) olduğu doğrulandı. */
+    data object ConfirmedEmpty : BackupDestinationCheckResult
+
+    /** Seçilen dosya boş değil (var olan dosya); ASLA üzerine yazılmaz ve silinmez. */
+    data object NonEmptyExistingFile : BackupDestinationCheckResult
+
+    /** Dosyanın boş olduğu doğrulanamadı; mevcut veriyi korumak için ASLA dokunulmaz. */
+    data object Unverifiable : BackupDestinationCheckResult
+}
+
 /**
  * Android Depolama Erişim Çerçevesi (SAF) üzerinden depolama izni gerektirmeden
  * şifreli yedek dosyası yazar, yazdıktan sonra geri okuyup çözer/doğrular ve
- * iptal/hata durumunda yarım kalan dosyayı güvenli biçimde temizler.
+ * yalnızca işlemin başında boş olduğu doğrulanan dosyaları iptal/hata durumunda temizler.
  */
 interface BackupFileGateway {
+    fun checkDestinationIsEmpty(uriString: String): BackupDestinationCheckResult
+
     fun writeAndVerifyEncryptedBackup(
         uriString: String,
         payload: BackupPayload,
@@ -37,11 +50,52 @@ class BackupFileManager(
     private val context: Context,
 ) : BackupFileGateway {
 
+    /**
+     * Hedef dosyanın kesinlikle boş (0 bayt) olduğunu doğrular:
+     * - Sağlayıcı boyut > 0 bildiriyorsa hemen NonEmptyExistingFile döner.
+     * - Boyut bilinmiyorsa (null) veya 0 görünüyorsa akışı açıp 1 bayt okuyarak gerçekten boş olduğunu teyit eder.
+     * - Akış açılamaz veya okunamazsa Unverifiable döner (dosyaya kesinlikle dokunulmaz).
+     */
+    override fun checkDestinationIsEmpty(uriString: String): BackupDestinationCheckResult {
+        val uri = parseUriOrNull(uriString) ?: return BackupDestinationCheckResult.Unverifiable
+
+        val declaredSize = queryDeclaredFileSizeOrNull(uri)
+        if (declaredSize != null && declaredSize > 0L) {
+            return BackupDestinationCheckResult.NonEmptyExistingFile
+        }
+
+        return try {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return BackupDestinationCheckResult.Unverifiable
+            stream.use { input ->
+                val firstByte = input.read()
+                if (firstByte == -1) {
+                    BackupDestinationCheckResult.ConfirmedEmpty
+                } else {
+                    BackupDestinationCheckResult.NonEmptyExistingFile
+                }
+            }
+        } catch (_: Throwable) {
+            BackupDestinationCheckResult.Unverifiable
+        }
+    }
+
     override fun writeAndVerifyEncryptedBackup(
         uriString: String,
         payload: BackupPayload,
         passwordChars: CharArray,
     ): BackupCryptoResult<BackupSummary> {
+        // Yazmadan hemen önce de hedefin hâlâ boş olduğunu yeniden doğrula; dolu veya belirsiz dosyaya ASLA yazma.
+        when (checkDestinationIsEmpty(uriString)) {
+            BackupDestinationCheckResult.ConfirmedEmpty -> Unit
+            BackupDestinationCheckResult.NonEmptyExistingFile -> {
+                return BackupCryptoResult.Failure(BackupError.ExistingFileNotEmpty)
+            }
+            BackupDestinationCheckResult.Unverifiable -> {
+                return BackupCryptoResult.Failure(BackupError.DestinationUnverifiable)
+            }
+        }
+
         val uri = parseUriOrNull(uriString)
             ?: return BackupCryptoResult.Failure(BackupError.IoFailure)
 
@@ -56,7 +110,6 @@ class BackupFileManager(
         }
 
         val writeOk = runCatchingSafe {
-            // "wt" bazı sağlayıcılarda desteklenmeyebilir; önce "wt", olmazsa "w" ile dene.
             val stream = context.contentResolver.openOutputStream(uri, "wt")
                 ?: context.contentResolver.openOutputStream(uri, "w")
                 ?: return BackupCryptoResult.Failure(BackupError.IoFailure)
@@ -140,7 +193,6 @@ class BackupFileManager(
     }
 
     private fun readBoundedBackupBytes(uri: Uri): BackupCryptoResult<ByteArray> {
-        // Önce sağlayıcıdan dosya boyutunu sorgula; 20 MB üstünü belleğe hiç almadan reddet.
         val declaredSize = queryDeclaredFileSizeOrNull(uri)
         if (declaredSize != null && declaredSize > EncryptedBackupCrypto.MAX_BACKUP_FILE_SIZE_BYTES.toLong()) {
             return BackupCryptoResult.Failure(BackupError.FileTooLarge)

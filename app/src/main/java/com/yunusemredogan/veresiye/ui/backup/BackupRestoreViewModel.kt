@@ -8,11 +8,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunusemredogan.veresiye.BuildConfig
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.data.backup.BackupDestinationCheckResult
 import com.yunusemredogan.veresiye.data.backup.BackupFileGateway
 import com.yunusemredogan.veresiye.data.backup.BackupFileManager
 import com.yunusemredogan.veresiye.domain.backup.BackupCryptoResult
 import com.yunusemredogan.veresiye.domain.backup.BackupError
-import com.yunusemredogan.veresiye.domain.backup.BackupSummary
 import com.yunusemredogan.veresiye.domain.backup.EncryptedBackupCrypto
 import com.yunusemredogan.veresiye.domain.backup.ValidatedBackup
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
@@ -40,6 +40,7 @@ sealed interface BackupDialogStep {
 
     data class BackupEnterPassword(
         val targetUri: String,
+        val verifiedEmptyForDeletion: Boolean = false,
         val password: String = "",
         val confirmPassword: String = "",
         @StringRes val errorRes: Int? = null,
@@ -51,7 +52,7 @@ sealed interface BackupDialogStep {
         val password: String = "",
         @StringRes val errorRes: Int? = null,
         val errorArgInt: Int? = null,
-    ) : RestoreEnterPasswordMarker, BackupDialogStep
+    ) : BackupDialogStep
 
     data class RestorePreview(
         val validatedBackup: ValidatedBackup,
@@ -66,12 +67,11 @@ sealed interface BackupDialogStep {
     ) : BackupDialogStep
 }
 
-private interface RestoreEnterPasswordMarker
-
 data class BackupRestoreUiState(
     val step: BackupDialogStep = BackupDialogStep.Idle,
     val busyPhase: BackupBusyPhase? = null,
     val showCleanupWarningDialog: Boolean = false,
+    @StringRes val destinationRejectedMessageRes: Int? = null,
     @StringRes val statusMessageRes: Int? = null,
 ) {
     val isBusy: Boolean
@@ -81,9 +81,12 @@ data class BackupRestoreUiState(
 /**
  * Şifreli yedek alma ve geri yükleme akışını yönetir.
  *
- * Süreç sonlanması (process death) kurtarma kuralı:
- * - SavedStateHandle'a YALNIZCA seçilen SAF URI ve adım türü (BACKUP_PASSWORD / RESTORE_PASSWORD) yazılır.
- * - Yedek şifresi ve çözülmüş kayıtlar ASLA SavedStateHandle'a veya diske yazılmaz.
+ * Güvenlik kuralları:
+ * - SavedStateHandle'a YALNIZCA seçilen SAF URI, adım türü ve hedefin işlem başında boş
+ *   doğrulandığı bilgisi yazılır. Şifre ve çözülmüş kayıtlar ASLA kaydedilmez.
+ * - Seçilen yedek dosyası boş değilse veya boş olduğu doğrulanamazsa üzerine yazılmaz ve ASLA silinmez.
+ * - Silme yalnızca bu işlemin başında boş olduğu doğrulanmış dosyaya uygulanır.
+ * - Mevcut kayıt sayısı okunamazsa 0 kabul edilmez; geri yükleme durdurulur.
  */
 class BackupRestoreViewModel(
     private val savedStateHandle: SavedStateHandle,
@@ -100,24 +103,68 @@ class BackupRestoreViewModel(
 
     fun onBackupDestinationSelected(uriString: String?) {
         if (uriString.isNullOrBlank()) return
-        persistWorkflowState(uriString = uriString, stepTag = STEP_TAG_BACKUP_PASSWORD)
-        _uiState.update {
-            it.copy(
-                step = BackupDialogStep.BackupEnterPassword(targetUri = uriString),
-                busyPhase = null,
-                showCleanupWarningDialog = false,
-            )
+        viewModelScope.launch {
+            val checkResult = withContext(ioDispatcher) {
+                fileGateway.checkDestinationIsEmpty(uriString)
+            }
+            when (checkResult) {
+                BackupDestinationCheckResult.ConfirmedEmpty -> {
+                    persistWorkflowState(
+                        uriString = uriString,
+                        stepTag = STEP_TAG_BACKUP_PASSWORD,
+                        verifiedEmptyForDeletion = true,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            step = BackupDialogStep.BackupEnterPassword(
+                                targetUri = uriString,
+                                verifiedEmptyForDeletion = true,
+                            ),
+                            busyPhase = null,
+                            showCleanupWarningDialog = false,
+                            destinationRejectedMessageRes = null,
+                        )
+                    }
+                }
+                BackupDestinationCheckResult.NonEmptyExistingFile -> {
+                    clearPersistedWorkflowState()
+                    _uiState.update {
+                        it.copy(
+                            step = BackupDialogStep.Idle,
+                            busyPhase = null,
+                            showCleanupWarningDialog = false,
+                            destinationRejectedMessageRes = R.string.error_backup_existing_file_not_empty,
+                        )
+                    }
+                }
+                BackupDestinationCheckResult.Unverifiable -> {
+                    clearPersistedWorkflowState()
+                    _uiState.update {
+                        it.copy(
+                            step = BackupDialogStep.Idle,
+                            busyPhase = null,
+                            showCleanupWarningDialog = false,
+                            destinationRejectedMessageRes = R.string.error_backup_destination_unverifiable,
+                        )
+                    }
+                }
+            }
         }
     }
 
     fun onRestoreSourceSelected(uriString: String?) {
         if (uriString.isNullOrBlank()) return
-        persistWorkflowState(uriString = uriString, stepTag = STEP_TAG_RESTORE_PASSWORD)
+        persistWorkflowState(
+            uriString = uriString,
+            stepTag = STEP_TAG_RESTORE_PASSWORD,
+            verifiedEmptyForDeletion = false,
+        )
         _uiState.update {
             it.copy(
                 step = BackupDialogStep.RestoreEnterPassword(sourceUri = uriString),
                 busyPhase = null,
                 showCleanupWarningDialog = false,
+                destinationRejectedMessageRes = null,
             )
         }
     }
@@ -162,23 +209,26 @@ class BackupRestoreViewModel(
     }
 
     /**
-     * Kullanıcı şifre penceresinde vazgeçerse SAF'ın önceden oluşturduğu boş dosyayı siler.
-     * Silinemezse "bu dosya geçerli yedek değil" uyarısını açar.
+     * Kullanıcı şifre penceresinde vazgeçerse YALNIZCA bu işlemin başında boş olduğu
+     * doğrulanan dosya silinir. Boşluğu doğrulanmamış hiçbir dosyaya dokunulmaz.
      */
     fun cancelBackupPasswordDialog() {
         val current = _uiState.value.step as? BackupDialogStep.BackupEnterPassword ?: return
         if (_uiState.value.isBusy) return
         val uriToDelete = current.targetUri
+        val canSafelyDelete = current.verifiedEmptyForDeletion
         clearPersistedWorkflowState()
         _uiState.update {
             it.copy(step = BackupDialogStep.Idle)
         }
-        viewModelScope.launch {
-            val deleted = withContext(ioDispatcher) {
-                fileGateway.deleteDocumentSafe(uriToDelete)
-            }
-            if (!deleted) {
-                _uiState.update { it.copy(showCleanupWarningDialog = true) }
+        if (canSafelyDelete) {
+            viewModelScope.launch {
+                val deleted = withContext(ioDispatcher) {
+                    fileGateway.deleteDocumentSafe(uriToDelete)
+                }
+                if (!deleted) {
+                    _uiState.update { it.copy(showCleanupWarningDialog = true) }
+                }
             }
         }
     }
@@ -193,6 +243,10 @@ class BackupRestoreViewModel(
 
     fun dismissCleanupWarningDialog() {
         _uiState.update { it.copy(showCleanupWarningDialog = false) }
+    }
+
+    fun dismissDestinationRejectedDialog() {
+        _uiState.update { it.copy(destinationRejectedMessageRes = null) }
     }
 
     fun clearStatusMessage() {
@@ -228,6 +282,7 @@ class BackupRestoreViewModel(
         }
 
         val targetUri = current.targetUri
+        val canSafelyDelete = current.verifiedEmptyForDeletion
         val passwordChars = current.password.toCharArray()
 
         viewModelScope.launch {
@@ -281,19 +336,38 @@ class BackupRestoreViewModel(
                             }
                         }
                         is BackupCryptoResult.Failure -> {
-                            // Yazma veya geri okuma doğrulaması başarısız oldu: yarım/boş dosyayı temizle.
-                            val deleted = withContext(ioDispatcher) {
-                                fileGateway.deleteDocumentSafe(targetUri)
-                            }
                             clearPersistedWorkflowState()
                             val mappedError = mapBackupError(result.error)
-                            _uiState.update {
-                                it.copy(
-                                    step = BackupDialogStep.Idle,
-                                    busyPhase = null,
-                                    showCleanupWarningDialog = !deleted,
-                                    statusMessageRes = mappedError.first,
-                                )
+                            // Var olan dolu veya boşluğu doğrulanamayan dosya ASLA silinmez!
+                            val isExistingOrUnverifiable =
+                                result.error is BackupError.ExistingFileNotEmpty ||
+                                    result.error is BackupError.DestinationUnverifiable
+                            if (isExistingOrUnverifiable) {
+                                _uiState.update {
+                                    it.copy(
+                                        step = BackupDialogStep.Idle,
+                                        busyPhase = null,
+                                        showCleanupWarningDialog = false,
+                                        destinationRejectedMessageRes = mappedError.first,
+                                    )
+                                }
+                            } else {
+                                val showCleanupWarning = if (canSafelyDelete) {
+                                    val deleted = withContext(ioDispatcher) {
+                                        fileGateway.deleteDocumentSafe(targetUri)
+                                    }
+                                    !deleted
+                                } else {
+                                    false
+                                }
+                                _uiState.update {
+                                    it.copy(
+                                        step = BackupDialogStep.Idle,
+                                        busyPhase = null,
+                                        showCleanupWarningDialog = showCleanupWarning,
+                                        statusMessageRes = mappedError.first,
+                                    )
+                                }
                             }
                         }
                     }
@@ -338,9 +412,14 @@ class BackupRestoreViewModel(
                         when (decrypted) {
                             is BackupCryptoResult.Failure -> decrypted
                             is BackupCryptoResult.Success -> {
+                                // Kayıt sayısı okunamazsa ASLA 0 kabul edilmez; geri yükleme durdurulur.
                                 val counts = runCatchingSafe {
                                     backupStore.getCurrentRecordCounts()
-                                }.getOrDefault(LedgerRecordCounts(0, 0))
+                                }.getOrElse {
+                                    return@withContext BackupCryptoResult.Failure(
+                                        BackupError.RecordCountsReadFailed,
+                                    )
+                                }
                                 BackupCryptoResult.Success(Pair(decrypted.value, counts))
                             }
                         }
@@ -486,19 +565,26 @@ class BackupRestoreViewModel(
         }
     }
 
-    private fun persistWorkflowState(uriString: String, stepTag: String) {
+    private fun persistWorkflowState(
+        uriString: String,
+        stepTag: String,
+        verifiedEmptyForDeletion: Boolean,
+    ) {
         savedStateHandle[KEY_PENDING_URI] = uriString
         savedStateHandle[KEY_WORKFLOW_STEP] = stepTag
+        savedStateHandle[KEY_VERIFIED_EMPTY_FOR_DELETION] = verifiedEmptyForDeletion
     }
 
     private fun clearPersistedWorkflowState() {
         savedStateHandle.remove<String>(KEY_PENDING_URI)
         savedStateHandle.remove<String>(KEY_WORKFLOW_STEP)
+        savedStateHandle.remove<Boolean>(KEY_VERIFIED_EMPTY_FOR_DELETION)
     }
 
     companion object {
         internal const val KEY_PENDING_URI = "backup_pending_uri"
         internal const val KEY_WORKFLOW_STEP = "backup_workflow_step"
+        internal const val KEY_VERIFIED_EMPTY_FOR_DELETION = "backup_verified_empty_for_deletion"
         internal const val STEP_TAG_BACKUP_PASSWORD = "BACKUP_PASSWORD"
         internal const val STEP_TAG_RESTORE_PASSWORD = "RESTORE_PASSWORD"
 
@@ -507,9 +593,13 @@ class BackupRestoreViewModel(
         ): BackupRestoreUiState {
             val uri = savedStateHandle.get<String>(KEY_PENDING_URI)
             val stepTag = savedStateHandle.get<String>(KEY_WORKFLOW_STEP)
+            val verifiedEmpty = savedStateHandle.get<Boolean>(KEY_VERIFIED_EMPTY_FOR_DELETION) == true
             val step = when {
                 uri.isNullOrBlank() -> BackupDialogStep.Idle
-                stepTag == STEP_TAG_BACKUP_PASSWORD -> BackupDialogStep.BackupEnterPassword(targetUri = uri)
+                stepTag == STEP_TAG_BACKUP_PASSWORD -> BackupDialogStep.BackupEnterPassword(
+                    targetUri = uri,
+                    verifiedEmptyForDeletion = verifiedEmpty,
+                )
                 stepTag == STEP_TAG_RESTORE_PASSWORD -> BackupDialogStep.RestoreEnterPassword(sourceUri = uri)
                 else -> BackupDialogStep.Idle
             }
@@ -527,6 +617,9 @@ class BackupRestoreViewModel(
             BackupError.InvalidPasswordOrCorrupted -> R.string.error_backup_wrong_password_or_corrupt to null
             is BackupError.CorruptedPayload -> R.string.error_backup_corrupted_payload to null
             BackupError.ReadBackMismatch -> R.string.error_backup_readback_mismatch to null
+            BackupError.ExistingFileNotEmpty -> R.string.error_backup_existing_file_not_empty to null
+            BackupError.DestinationUnverifiable -> R.string.error_backup_destination_unverifiable to null
+            BackupError.RecordCountsReadFailed -> R.string.error_backup_record_counts_failed to null
             BackupError.IoFailure -> R.string.error_backup_io_failure to null
         }
 

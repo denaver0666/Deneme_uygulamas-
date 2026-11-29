@@ -71,6 +71,7 @@ fun BackupRestoreDialogs(
     onBackToRestorePreview: () -> Unit,
     onConfirmFinalRestoreOverwrite: () -> Unit,
     onDismissCleanupWarning: () -> Unit,
+    onDismissDestinationRejected: () -> Unit = {},
 ) {
     if (LocalAppLocked.current) return
 
@@ -149,6 +150,43 @@ fun BackupRestoreDialogs(
                 }
             },
             modifier = Modifier.testTag("backup_cleanup_warning_dialog"),
+        )
+    }
+
+    val rejectedMessageRes = uiState.destinationRejectedMessageRes
+    if (rejectedMessageRes != null) {
+        AlertDialog(
+            onDismissRequest = onDismissDestinationRejected,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = VeresiyeTheme.semanticColors.warning,
+                )
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_backup_destination_rejected_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(rejectedMessageRes),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = onDismissDestinationRejected,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("backup_destination_rejected_ok_button"),
+                ) {
+                    Text(text = stringResource(R.string.action_understood))
+                }
+            },
+            modifier = Modifier.testTag("backup_destination_rejected_dialog"),
         )
     }
 }

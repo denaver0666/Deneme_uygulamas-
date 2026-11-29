@@ -321,6 +321,10 @@
     <string name="error_backup_wrong_password_or_corrupt">Şifre yanlış veya yedek dosyası bozulmuş / değiştirilmiş. Mevcut kayıtlarınıza dokunulmadı.</string>
     <string name="error_backup_corrupted_payload">Yedek içindeki kayıtlar tutarsız veya bozuk (ör. hatalı iptal bağlantısı). Mevcut kayıtlarınıza dokunulmadı.</string>
     <string name="error_backup_readback_mismatch">Yedek dosyası yazıldıktan sonra geri okunup doğrulanamadı. Lütfen başka bir konum seçip tekrar deneyin.</string>
+    <string name="dialog_backup_destination_rejected_title">Dosya Seçimi Reddedildi</string>
+    <string name="error_backup_existing_file_not_empty">Var olan dosyanın üzerine yazılamaz, yeni bir dosya adı seçin.</string>
+    <string name="error_backup_destination_unverifiable">Seçilen dosyanın boş olduğu doğrulanamadı. Mevcut dosyanızı korumak için işlem durduruldu; lütfen yeni bir dosya adı seçin.</string>
+    <string name="error_backup_record_counts_failed">Mevcut kayıt sayısı okunamadığı için geri yükleme durduruldu. Mevcut kayıtlarınıza dokunulmadı; lütfen tekrar deneyin.</string>
     <string name="error_backup_io_failure">Dosya okunamadı veya yazılamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
     <string name="error_backup_db_restore_failed">Geri yükleme sırasında veritabanı hatası oluştu. Eski verileriniz aynen korundu.</string>
 </resources>

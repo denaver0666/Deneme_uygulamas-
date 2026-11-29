@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yunusemredogan.veresiye.data.backup.BackupDestinationCheckResult
 import com.yunusemredogan.veresiye.data.backup.BackupFileManager
 import com.yunusemredogan.veresiye.data.local.DatabaseOpenResult
 import com.yunusemredogan.veresiye.data.local.LocalLedgerRepository
@@ -189,10 +190,16 @@ class BackupRestoreInstrumentedTest {
             assertEquals(27_050L, originalAliBalance)
             assertEquals(27_050L, originalTotalReceivable)
 
-            // 2. Şifreli yedeği dosyaya yaz ve geri okuma doğrulamasını geç
-            val backupFile = File(testBackupDir, "test-yedek.veresiye")
+            // 2. SAF CreateDocument gibi 0 bayt boş dosya oluştur, şifreli yedeği yaz ve geri okuma doğrulamasını geç
+            val backupFile = File(testBackupDir, "test-yedek.veresiye").apply {
+                assertTrue(createNewFile())
+            }
             val backupUri = Uri.fromFile(backupFile).toString()
             val fileManager = BackupFileManager(context)
+            assertEquals(
+                BackupDestinationCheckResult.ConfirmedEmpty,
+                fileManager.checkDestinationIsEmpty(backupUri),
+            )
             val password = "EsnafŞifre2026!".toCharArray()
 
             val writeResult = fileManager.writeAndVerifyEncryptedBackup(
@@ -370,5 +377,64 @@ class BackupRestoreInstrumentedTest {
             "ACCESS_NETWORK_STATE izni eklenmemelidir",
             requested.contains(Manifest.permission.ACCESS_NETWORK_STATE),
         )
+    }
+
+    @Test
+    fun backupFileManager_refusesToOverwriteNonEmptyOrUnverifiableFiles() = runTest {
+        val (repo, closeDb) = openTestRepository()
+        try {
+            val payload = repo.exportBackupSnapshot(
+                exportedAtMillis = 1_700_000_000_000L,
+                appVersionName = "1.0",
+            )
+            val fileManager = BackupFileManager(context)
+
+            // 1. Dolu (var olan) dosya -> NonEmptyExistingFile dönmeli, üzerine yazılmamalı, silinmemeli
+            val existingContent = "BU_ESKI_ONEMLI_DOSYA".toByteArray(StandardCharsets.UTF_8)
+            val existingFile = File(testBackupDir, "mevcut-dosya.veresiye").apply {
+                writeBytes(existingContent)
+            }
+            val existingUri = Uri.fromFile(existingFile).toString()
+
+            assertEquals(
+                BackupDestinationCheckResult.NonEmptyExistingFile,
+                fileManager.checkDestinationIsEmpty(existingUri),
+            )
+            val writeAttempt = fileManager.writeAndVerifyEncryptedBackup(
+                uriString = existingUri,
+                payload = payload,
+                passwordChars = "GucluSifre123!".toCharArray(),
+            )
+            assertEquals(
+                BackupCryptoResult.Failure(BackupError.ExistingFileNotEmpty),
+                writeAttempt,
+            )
+            assertTrue("Var olan dosya silinmemelidir", existingFile.exists())
+            assertArrayEquals(
+                "Var olan dosyanın içeriği tek bayt bile değişmemelidir",
+                existingContent,
+                existingFile.readBytes(),
+            )
+
+            // 2. Okunamayan / olmayan dosya -> Unverifiable dönmeli ve yazma reddedilmeli
+            val missingFile = File(testBackupDir, "olmayan-dosya.veresiye")
+            val missingUri = Uri.fromFile(missingFile).toString()
+            assertEquals(
+                BackupDestinationCheckResult.Unverifiable,
+                fileManager.checkDestinationIsEmpty(missingUri),
+            )
+            val unverifiableWrite = fileManager.writeAndVerifyEncryptedBackup(
+                uriString = missingUri,
+                payload = payload,
+                passwordChars = "GucluSifre123!".toCharArray(),
+            )
+            assertEquals(
+                BackupCryptoResult.Failure(BackupError.DestinationUnverifiable),
+                unverifiableWrite,
+            )
+            assertFalse("Doğrulanamayan konumda dosya oluşturulmamalıdır", missingFile.exists())
+        } finally {
+            closeDb()
+        }
     }
 }

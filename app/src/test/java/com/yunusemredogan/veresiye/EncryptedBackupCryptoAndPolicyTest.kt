@@ -1,6 +1,7 @@
 package com.yunusemredogan.veresiye
 
 import androidx.lifecycle.SavedStateHandle
+import com.yunusemredogan.veresiye.data.backup.BackupDestinationCheckResult
 import com.yunusemredogan.veresiye.data.backup.BackupFileGateway
 import com.yunusemredogan.veresiye.domain.backup.BackupCryptoResult
 import com.yunusemredogan.veresiye.domain.backup.BackupError
@@ -505,7 +506,10 @@ class EncryptedBackupCryptoAndPolicyTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
-            val fakeGateway = FakeBackupFileGateway(deleteResult = true)
+            val fakeGateway = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.ConfirmedEmpty,
+                deleteResult = true,
+            )
             val savedState = SavedStateHandle()
             val vm1 = BackupRestoreViewModel(
                 savedStateHandle = savedState,
@@ -514,6 +518,7 @@ class EncryptedBackupCryptoAndPolicyTest {
             )
 
             vm1.onBackupDestinationSelected("content://com.android.providers/document/42")
+            advanceUntilIdle()
             vm1.onBackupPasswordChange("CokGizliSifre99")
             vm1.onBackupConfirmPasswordChange("CokGizliSifre99")
 
@@ -536,6 +541,7 @@ class EncryptedBackupCryptoAndPolicyTest {
             assertTrue(restoredStep is BackupDialogStep.BackupEnterPassword)
             val backupStep = restoredStep as BackupDialogStep.BackupEnterPassword
             assertEquals("content://com.android.providers/document/42", backupStep.targetUri)
+            assertTrue(backupStep.verifiedEmptyForDeletion)
             assertEquals("", backupStep.password)
             assertEquals("", backupStep.confirmPassword)
         } finally {
@@ -548,13 +554,17 @@ class EncryptedBackupCryptoAndPolicyTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
-            val gatewayDeleteSucceeds = FakeBackupFileGateway(deleteResult = true)
+            val gatewayDeleteSucceeds = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.ConfirmedEmpty,
+                deleteResult = true,
+            )
             val vm1 = BackupRestoreViewModel(
                 savedStateHandle = SavedStateHandle(),
                 fileGateway = gatewayDeleteSucceeds,
                 ioDispatcher = dispatcher,
             )
             vm1.onBackupDestinationSelected("content://doc/cancel-ok")
+            advanceUntilIdle()
             vm1.cancelBackupPasswordDialog()
             advanceUntilIdle()
             assertEquals(listOf("content://doc/cancel-ok"), gatewayDeleteSucceeds.deletedUris)
@@ -562,6 +572,7 @@ class EncryptedBackupCryptoAndPolicyTest {
 
             // Silme başarısız olursa "bu dosya geçerli yedek değil" uyarısı açılmalı
             val gatewayDeleteFails = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.ConfirmedEmpty,
                 deleteResult = false,
                 writeResult = BackupCryptoResult.Failure(BackupError.ReadBackMismatch),
             )
@@ -571,6 +582,7 @@ class EncryptedBackupCryptoAndPolicyTest {
                 ioDispatcher = dispatcher,
             )
             vm2.onBackupDestinationSelected("content://doc/fail-keep")
+            advanceUntilIdle()
             vm2.onBackupPasswordChange("Sifre12345")
             vm2.onBackupConfirmPasswordChange("Sifre12345")
             vm2.submitEncryptedBackup(
@@ -585,6 +597,149 @@ class EncryptedBackupCryptoAndPolicyTest {
             )
             assertEquals(BackupDialogStep.Idle, vm2.uiState.value.step)
             assertNull(vm2.uiState.value.busyPhase)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun backupRestoreViewModel_rejectsNonEmptyOrUnverifiableDestinationWithoutWritingOrDeleting() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            // 1. Dolu (var olan) dosya seçilince yazılmamalı ve ASLA silinmemeli
+            val nonEmptyGateway = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.NonEmptyExistingFile,
+                deleteResult = true,
+            )
+            val vmNonEmpty = BackupRestoreViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = nonEmptyGateway,
+                ioDispatcher = dispatcher,
+            )
+            vmNonEmpty.onBackupDestinationSelected("content://doc/existing-non-empty")
+            advanceUntilIdle()
+            assertEquals(BackupDialogStep.Idle, vmNonEmpty.uiState.value.step)
+            assertEquals(
+                R.string.error_backup_existing_file_not_empty,
+                vmNonEmpty.uiState.value.destinationRejectedMessageRes,
+            )
+            assertEquals(0, nonEmptyGateway.writeCallCount)
+            assertTrue("Dolu dosya ASLA silinmemelidir", nonEmptyGateway.deletedUris.isEmpty())
+
+            // 2. Boşluğu doğrulanamayan dosya seçilince yazılmamalı ve ASLA silinmemeli
+            val unverifiableGateway = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.Unverifiable,
+                deleteResult = true,
+            )
+            val vmUnverifiable = BackupRestoreViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = unverifiableGateway,
+                ioDispatcher = dispatcher,
+            )
+            vmUnverifiable.onBackupDestinationSelected("content://doc/unreadable")
+            advanceUntilIdle()
+            assertEquals(BackupDialogStep.Idle, vmUnverifiable.uiState.value.step)
+            assertEquals(
+                R.string.error_backup_destination_unverifiable,
+                vmUnverifiable.uiState.value.destinationRejectedMessageRes,
+            )
+            assertEquals(0, unverifiableGateway.writeCallCount)
+            assertTrue("Doğrulanamayan dosya ASLA silinmemelidir", unverifiableGateway.deletedUris.isEmpty())
+
+            // 3. Başlangıçta boşluğu doğrulanmamış (process death sonrası verifiedEmpty=false) dosya iptal edilince silinmemeli
+            val unverifiedSavedState = SavedStateHandle(
+                mapOf(
+                    BackupRestoreViewModel.KEY_PENDING_URI to "content://doc/unknown-after-kill",
+                    BackupRestoreViewModel.KEY_WORKFLOW_STEP to BackupRestoreViewModel.STEP_TAG_BACKUP_PASSWORD,
+                ),
+            )
+            val guardedGateway = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.ConfirmedEmpty,
+                deleteResult = true,
+            )
+            val vmGuarded = BackupRestoreViewModel(
+                savedStateHandle = unverifiedSavedState,
+                fileGateway = guardedGateway,
+                ioDispatcher = dispatcher,
+            )
+            vmGuarded.cancelBackupPasswordDialog()
+            advanceUntilIdle()
+            assertTrue(
+                "İşlem başında boşluğu doğrulanmamış dosya iptalde ASLA silinmemelidir",
+                guardedGateway.deletedUris.isEmpty(),
+            )
+
+            // 4. Yazma anında dosya dolu çıktıysa (ExistingFileNotEmpty) ASLA silinmemeli ve uyarı gösterilmeli
+            val raceGateway = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.ConfirmedEmpty,
+                deleteResult = true,
+                writeResult = BackupCryptoResult.Failure(BackupError.ExistingFileNotEmpty),
+            )
+            val vmRace = BackupRestoreViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = raceGateway,
+                ioDispatcher = dispatcher,
+            )
+            vmRace.onBackupDestinationSelected("content://doc/race-filled")
+            advanceUntilIdle()
+            vmRace.onBackupPasswordChange("Sifre12345")
+            vmRace.onBackupConfirmPasswordChange("Sifre12345")
+            vmRace.submitEncryptedBackup(
+                backupStore = FakeLedgerBackupStore(samplePayload()),
+                onBackupRecorded = {},
+            )
+            advanceUntilIdle()
+            assertEquals(BackupDialogStep.Idle, vmRace.uiState.value.step)
+            assertEquals(
+                R.string.error_backup_existing_file_not_empty,
+                vmRace.uiState.value.destinationRejectedMessageRes,
+            )
+            assertTrue(
+                "Yazma anında dolu olduğu anlaşılan dosya ASLA silinmemelidir",
+                raceGateway.deletedUris.isEmpty(),
+            )
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun backupRestoreViewModel_abortsRestoreWhenGetCurrentRecordCountsFails() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val payload = samplePayload()
+            val validated = (BackupPayloadValidator.validate(payload) as BackupCryptoResult.Success).value
+            val gateway = FakeBackupFileGateway(
+                checkResult = BackupDestinationCheckResult.ConfirmedEmpty,
+                deleteResult = true,
+                readResult = BackupCryptoResult.Success(validated),
+            )
+            val failingStore = FakeLedgerBackupStore(
+                payload = payload,
+                failGetRecordCounts = true,
+            )
+            val vm = BackupRestoreViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = gateway,
+                ioDispatcher = dispatcher,
+            )
+
+            vm.onRestoreSourceSelected("content://doc/valid-backup.veresiye")
+            vm.onRestorePasswordChange("DogruSifre123")
+            vm.submitRestoreDecryptAndInspect(backupStore = failingStore)
+            advanceUntilIdle()
+
+            // Kayıt sayısı okunamadığı için özet veya yazma adımına GEÇİLMEMELİ, hata gösterilmelidir
+            val step = vm.uiState.value.step
+            assertTrue("Hata sonrası şifre adımında kalıp geri yükleme durdurulmalıdır: $step", step is BackupDialogStep.RestoreEnterPassword)
+            assertEquals(
+                R.string.error_backup_record_counts_failed,
+                (step as BackupDialogStep.RestoreEnterPassword).errorRes,
+            )
+            assertEquals("Mevcut kayıt sayısı okunamayınca veritabanına ASLA yazılmamalıdır", 0, failingStore.replaceCallCount)
+            assertNull(vm.uiState.value.busyPhase)
         } finally {
             Dispatchers.resetMain()
         }
@@ -619,24 +774,32 @@ class EncryptedBackupCryptoAndPolicyTest {
     }
 
     private class FakeBackupFileGateway(
+        private val checkResult: BackupDestinationCheckResult,
         private val deleteResult: Boolean,
         private val writeResult: BackupCryptoResult<BackupSummary> = BackupCryptoResult.Success(
             BackupSummary(0L, 0, 0, 0, 0L),
         ),
+        private val readResult: BackupCryptoResult<ValidatedBackup> =
+            BackupCryptoResult.Failure(BackupError.IoFailure),
     ) : BackupFileGateway {
         val deletedUris = mutableListOf<String>()
+        var writeCallCount: Int = 0
+
+        override fun checkDestinationIsEmpty(uriString: String): BackupDestinationCheckResult = checkResult
 
         override fun writeAndVerifyEncryptedBackup(
             uriString: String,
             payload: BackupPayload,
             passwordChars: CharArray,
-        ): BackupCryptoResult<BackupSummary> = writeResult
+        ): BackupCryptoResult<BackupSummary> {
+            writeCallCount++
+            return writeResult
+        }
 
         override fun readAndValidateBackup(
             uriString: String,
             passwordChars: CharArray,
-        ): BackupCryptoResult<ValidatedBackup> =
-            BackupCryptoResult.Failure(BackupError.IoFailure)
+        ): BackupCryptoResult<ValidatedBackup> = readResult
 
         override fun deleteDocumentSafe(uriString: String): Boolean {
             deletedUris.add(uriString)
@@ -646,15 +809,24 @@ class EncryptedBackupCryptoAndPolicyTest {
 
     private class FakeLedgerBackupStore(
         private val payload: BackupPayload,
+        private val failGetRecordCounts: Boolean = false,
     ) : LedgerBackupStore {
+        var replaceCallCount: Int = 0
+
         override suspend fun exportBackupSnapshot(
             exportedAtMillis: Long,
             appVersionName: String,
         ): BackupPayload = payload
 
-        override suspend fun getCurrentRecordCounts(): LedgerRecordCounts =
-            LedgerRecordCounts(payload.customers.size, payload.ledgerEntries.size)
+        override suspend fun getCurrentRecordCounts(): LedgerRecordCounts {
+            if (failGetRecordCounts) {
+                throw IllegalStateException("Simüle edilmiş kayıt sayısı okuma hatası")
+            }
+            return LedgerRecordCounts(payload.customers.size, payload.ledgerEntries.size)
+        }
 
-        override suspend fun replaceAllDataFromBackup(payload: BackupPayload) = Unit
+        override suspend fun replaceAllDataFromBackup(payload: BackupPayload) {
+            replaceCallCount++
+        }
     }
 }

@@ -139,6 +139,7 @@ class MainActivity : FragmentActivity() {
                                         )
                                     },
                                     onDismissCleanupWarning = backupRestoreViewModel::dismissCleanupWarningDialog,
+                                    onDismissDestinationRejected = backupRestoreViewModel::dismissDestinationRejectedDialog,
                                 )
                             }
                         }
