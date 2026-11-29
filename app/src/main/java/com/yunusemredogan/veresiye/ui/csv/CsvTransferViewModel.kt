@@ -397,6 +397,9 @@ class CsvTransferViewModel(
                         is CsvResult.Failure -> return@withContext tableResult
                         is CsvResult.Success -> tableResult.value
                     }
+                    if (CsvImportAnalyzer.isLedgerEntriesExportTable(table)) {
+                        return@withContext CsvResult.Failure(CsvTransferError.LedgerEntriesFileNotAllowed)
+                    }
                     val existingCustomers = runCatchingSafe {
                         csvStore.getAllCustomersForDuplicateCheck()
                     }.getOrElse {
@@ -716,6 +719,7 @@ class CsvTransferViewModel(
             CsvTransferError.TooManyRows -> R.string.error_csv_too_many_rows
             CsvTransferError.EmptyFile -> R.string.error_csv_empty_file
             CsvTransferError.MalformedCsv -> R.string.error_csv_malformed
+            CsvTransferError.LedgerEntriesFileNotAllowed -> R.string.error_csv_ledger_entries_not_allowed
             CsvTransferError.ExistingFileNotEmpty -> R.string.error_backup_existing_file_not_empty
             CsvTransferError.DestinationUnverifiable -> R.string.error_backup_destination_unverifiable
             CsvTransferError.DatabaseReadFailed -> R.string.error_csv_db_read_failed

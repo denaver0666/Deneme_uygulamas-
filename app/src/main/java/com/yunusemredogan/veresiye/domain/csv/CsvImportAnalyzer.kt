@@ -39,6 +39,23 @@ object CsvImportAnalyzer {
         "borç", "borc", "tutar", "tutar (tl)", "alacak", "balance", "amount",
     )
 
+    // Uygulamanın kendi hareket listesi dışa aktarımını tanımlayan zorunlu başlık imzası
+    private val LEDGER_EXPORT_REQUIRED_HEADERS = setOf(
+        "kayıt no",
+        "işlem türü",
+        "tutar (tl)",
+    )
+
+    /**
+     * Dosyanın ilk satırında "Kayıt No", "İşlem Türü" ve "Tutar (TL)" başlıkları birlikte
+     * bulunuyorsa dosyayı hareket listesi sayar. "İlk satır başlık" anahtarından bağımsızdır.
+     */
+    fun isLedgerEntriesExportTable(table: CsvParsedTable): Boolean {
+        val firstRow = table.rows.firstOrNull() ?: return false
+        val normalizedHeaders = firstRow.map { normalizeHeader(it) }.toSet()
+        return LEDGER_EXPORT_REQUIRED_HEADERS.all { it in normalizedHeaders }
+    }
+
     fun guessInitialMapping(table: CsvParsedTable): CsvColumnMapping {
         val firstRow = table.rows.firstOrNull().orEmpty()
         val normalizedFirst = firstRow.map { normalizeHeader(it) }
@@ -123,6 +140,9 @@ object CsvImportAnalyzer {
         includeDuplicates: Boolean,
         maxDataRows: Int = CsvCodec.MAX_CSV_DATA_ROWS,
     ): CsvResult<CsvImportPreview> {
+        if (isLedgerEntriesExportTable(table)) {
+            return CsvResult.Failure(CsvTransferError.LedgerEntriesFileNotAllowed)
+        }
         val startIndex = if (mapping.hasHeaderRow) 1 else 0
         if (startIndex >= table.rows.size) {
             return CsvResult.Failure(CsvTransferError.EmptyFile)

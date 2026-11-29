@@ -593,6 +593,107 @@ class CsvTransferUnitTest {
         }
     }
 
+    @Test
+    fun ledgerEntriesExportCsv_isRejectedBeforeMapping_whileCustomersAndTemplateAreAccepted() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val customers = listOf(
+                Customer(1L, "Ahmet Yılmaz", "+90 532 111 22 33", false, 1L, 1L),
+            )
+            val entries = listOf(
+                LedgerEntry(
+                    id = 10L,
+                    customerId = 1L,
+                    entryType = LedgerEntryType.DEBT,
+                    signedAmountKurus = 150_00L,
+                    entryDateMillis = 1_700_000_000_000L,
+                    dueDateMillis = null,
+                    note = "Un",
+                    reversesEntryId = null,
+                    createdAtMillis = 10L,
+                ),
+            )
+            val ledgerCsvBytes = CsvExporter.exportLedgerEntriesCsv(customers, entries)
+            val customersCsvBytes = CsvExporter.exportCustomersCsv(
+                listOf(CustomerWithBalance(customers.single(), 150_00L)),
+            )
+            val templateCsvBytes = CsvExporter.exportImportTemplateCsv()
+
+            // 1. Domain katmanı: hareket CSV'si hem hasHeaderRow=true hem hasHeaderRow=false için reddedilmeli
+            val ledgerTable = (CsvCodec.parseCsvBytes(ledgerCsvBytes) as CsvResult.Success).value
+            assertTrue(CsvImportAnalyzer.isLedgerEntriesExportTable(ledgerTable))
+            assertEquals(
+                CsvResult.Failure(CsvTransferError.LedgerEntriesFileNotAllowed),
+                CsvImportAnalyzer.analyzeImport(
+                    table = ledgerTable,
+                    mapping = CsvColumnMapping(1, null, 4, hasHeaderRow = true),
+                    existingCustomers = emptyList(),
+                    includeDuplicates = false,
+                ),
+            )
+            assertEquals(
+                CsvResult.Failure(CsvTransferError.LedgerEntriesFileNotAllowed),
+                CsvImportAnalyzer.analyzeImport(
+                    table = ledgerTable,
+                    mapping = CsvColumnMapping(1, null, 4, hasHeaderRow = false),
+                    existingCustomers = emptyList(),
+                    includeDuplicates = false,
+                ),
+            )
+
+            // 2. ViewModel akışı: hareket CSV'si sütun eşleştirmeye geçmeden durdurulmalı
+            val fakeStore = FakeLedgerCsvStore()
+            val ledgerVm = CsvTransferViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = FakeCsvFileGateway(readResult = CsvResult.Success(ledgerCsvBytes)),
+                ioDispatcher = dispatcher,
+            )
+            ledgerVm.onImportSourceSelected("content://pick/veresiye-hareketler.csv")
+            ledgerVm.continuePendingWorkflowIfNeeded(fakeStore)
+            advanceUntilIdle()
+
+            assertEquals(CsvDialogStep.Idle, ledgerVm.uiState.value.step)
+            assertEquals(
+                R.string.error_csv_ledger_entries_not_allowed,
+                ledgerVm.uiState.value.errorDialogMessageRes,
+            )
+            assertEquals(0, fakeStore.importCalls)
+
+            // 3. Müşteri listesi CSV'si kabul edilip sütun eşleştirme adımına geçmeli
+            val customersTable = (CsvCodec.parseCsvBytes(customersCsvBytes) as CsvResult.Success).value
+            assertFalse(CsvImportAnalyzer.isLedgerEntriesExportTable(customersTable))
+            val customersVm = CsvTransferViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = FakeCsvFileGateway(readResult = CsvResult.Success(customersCsvBytes)),
+                ioDispatcher = dispatcher,
+            )
+            customersVm.onImportSourceSelected("content://pick/veresiye-musteriler.csv")
+            customersVm.continuePendingWorkflowIfNeeded(fakeStore)
+            advanceUntilIdle()
+
+            assertTrue(customersVm.uiState.value.step is CsvDialogStep.ImportColumnMapping)
+            assertNull(customersVm.uiState.value.errorDialogMessageRes)
+
+            // 4. Örnek boş şablon CSV'si kabul edilip sütun eşleştirme adımına geçmeli
+            val templateTable = (CsvCodec.parseCsvBytes(templateCsvBytes) as CsvResult.Success).value
+            assertFalse(CsvImportAnalyzer.isLedgerEntriesExportTable(templateTable))
+            val templateVm = CsvTransferViewModel(
+                savedStateHandle = SavedStateHandle(),
+                fileGateway = FakeCsvFileGateway(readResult = CsvResult.Success(templateCsvBytes)),
+                ioDispatcher = dispatcher,
+            )
+            templateVm.onImportSourceSelected("content://pick/veresiye-ornek-sablon.csv")
+            templateVm.continuePendingWorkflowIfNeeded(fakeStore)
+            advanceUntilIdle()
+
+            assertTrue(templateVm.uiState.value.step is CsvDialogStep.ImportColumnMapping)
+            assertNull(templateVm.uiState.value.errorDialogMessageRes)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private class FakeCsvFileGateway(
         var destinationCheck: BackupDestinationCheckResult = BackupDestinationCheckResult.ConfirmedEmpty,
         var writeResult: CsvResult<Unit> = CsvResult.Success(Unit),

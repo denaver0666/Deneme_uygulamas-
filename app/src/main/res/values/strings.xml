@@ -415,6 +415,7 @@
     <string name="error_csv_too_many_rows">CSV dosyası 5.000 veri satırı sınırını aştığı için işleme alınmadı.</string>
     <string name="error_csv_empty_file">CSV dosyasında içe aktarılacak satır bulunamadı.</string>
     <string name="error_csv_malformed">CSV dosyasının tırnak veya satır yapısı bozuk. Lütfen dosyayı kontrol edin.</string>
+    <string name="error_csv_ledger_entries_not_allowed">Bu dosya hareket listesi. Müşteri olarak içe aktarılamaz; bakiyeler yanlış olur. Defteri geri yüklemek için şifreli yedeği kullanın.</string>
     <string name="error_csv_db_read_failed">Veritabanı kayıtları okunamadığı için işlem durduruldu. Kayıtlarınıza dokunulmadı.</string>
     <string name="error_csv_db_write_failed">İçe aktarma sırasında veritabanı hatası oluştu. Hiçbir kayıt eklenmedi, mevcut verileriniz korundu.</string>
     <string name="error_csv_io_failure">CSV dosyası okunamadı veya yazılamadı. Depolama alanını kontrol edip tekrar deneyin.</string>

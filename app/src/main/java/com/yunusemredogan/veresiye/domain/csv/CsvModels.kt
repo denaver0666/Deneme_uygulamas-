@@ -89,6 +89,7 @@ sealed interface CsvTransferError {
     data object TooManyRows : CsvTransferError
     data object EmptyFile : CsvTransferError
     data object MalformedCsv : CsvTransferError
+    data object LedgerEntriesFileNotAllowed : CsvTransferError
     data object ExistingFileNotEmpty : CsvTransferError
     data object DestinationUnverifiable : CsvTransferError
     data object DatabaseReadFailed : CsvTransferError
