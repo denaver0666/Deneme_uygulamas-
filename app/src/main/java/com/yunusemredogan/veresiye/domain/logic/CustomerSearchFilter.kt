@@ -15,7 +15,7 @@ object CustomerSearchFilter {
         if (query.isEmpty()) return customers
 
         val lowerQuery = query.lowercase(turkishLocale)
-        val digitsQuery = extractDigits(query)
+        val digitsQuery = if (isPhoneLikeQuery(query)) extractDigits(query) else ""
 
         return customers.filter { item ->
             val nameMatch = item.customer.name.lowercase(turkishLocale).contains(lowerQuery)
@@ -29,6 +29,18 @@ object CustomerSearchFilter {
             }
             nameMatch || phoneMatch
         }
+    }
+
+    private fun isPhoneLikeQuery(query: String): Boolean {
+        var hasDigit = false
+        for (ch in query) {
+            when {
+                ch in '0'..'9' -> hasDigit = true
+                ch == ' ' || ch == '\u00A0' || ch == '+' || ch == '-' || ch == '(' || ch == ')' -> Unit
+                else -> return false
+            }
+        }
+        return hasDigit
     }
 
     private fun extractDigits(text: String): String = buildString(text.length) {

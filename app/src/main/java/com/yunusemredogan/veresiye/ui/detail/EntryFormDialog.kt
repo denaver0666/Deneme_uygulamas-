@@ -245,7 +245,7 @@ fun EntryFormDialog(
                     },
                     textStyle = MaterialTheme.typography.titleMedium,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
+                        keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next,
                     ),
                     modifier = Modifier

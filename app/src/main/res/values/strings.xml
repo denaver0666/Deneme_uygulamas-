@@ -8,7 +8,8 @@
     <!-- Veritabanı / Anahtar Açılış Hatası (Sıfırlama Yapılmaz) -->
     <string name="db_error_title">Veritabanı Açılamadı</string>
     <string name="db_error_data_safe_notice">Kayıtlarınız güvenlik nedeniyle silinmedi ve sıfırlanmadı.</string>
-    <string name="db_error_do_not_delete_warning">Lütfen uygulamayı silmeyin ve telefon ayarlarından uygulama verilerini temizlemeyin.</string>
+    <string name="db_error_do_not_delete_warning">Şifreli yedeğiniz yoksa uygulamayı silmeyin ve telefon ayarlarından uygulama verilerini temizlemeyin.</string>
+    <string name="db_error_recovery_guidance">Önce Tekrar Dene\'ye basın ve telefonu yeniden başlatın. Sorun sürerse ve şifreli yedeğiniz ile yedek şifreniz varsa: uygulamayı kaldırıp yeniden kurun, Ayarlar\'dan Yedekten Geri Yükle\'yi seçin. Bu işlem telefondaki mevcut kayıtları siler; yedekten sonraki kayıtlar geri gelmez. Yedeğiniz yoksa uygulamayı silmeyin.</string>
     <string name="db_error_code_label">Hata Kodu: %1$s</string>
     <string name="db_error_reason_db_missing">Daha önce kurulmuş veritabanı dosyası bulunamadı. Yeni boş veritabanı oluşturulmadı.</string>
     <string name="db_error_reason_key_missing">Veritabanı dosyası mevcut ancak şifreleme anahtarı bulunamadı. Yeni anahtar üretilmedi.</string>

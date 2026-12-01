@@ -203,6 +203,22 @@ fun DatabaseErrorScreen(
                                 modifier = Modifier.testTag("database_error_code_text"),
                             )
 
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("database_error_recovery_guidance"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.db_error_recovery_guidance),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+
                             Button(
                                 onClick = onRetryOpen,
                                 modifier = Modifier
