@@ -22,6 +22,8 @@ import com.yunusemredogan.veresiye.ui.customers.CustomerListScreen
 import com.yunusemredogan.veresiye.ui.customers.CustomerListViewModel
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailScreen
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailViewModel
+import com.yunusemredogan.veresiye.ui.legal.LegalDocumentScreen
+import com.yunusemredogan.veresiye.ui.legal.LegalDocumentType
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.AppLockScreen
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
@@ -29,6 +31,8 @@ import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 const val ROUTE_CUSTOMER_LIST = "customer_list"
 const val ARG_CUSTOMER_ID = "customerId"
 const val ROUTE_CUSTOMER_DETAIL = "customer_detail/{$ARG_CUSTOMER_ID}"
+const val ROUTE_PRIVACY_POLICY = "privacy_policy"
+const val ROUTE_TERMS_OF_USE = "terms_of_use"
 
 fun customerDetailRoute(customerId: Long): String = "customer_detail/$customerId"
 
@@ -139,6 +143,16 @@ fun VeresiyeNavGraph(
                 onSettingsMessageShown = onSettingsMessageShown,
                 onBackupMessageShown = onBackupMessageShown,
                 onCsvMessageShown = onCsvMessageShown,
+                onOpenPrivacyPolicy = {
+                    navController.navigate(ROUTE_PRIVACY_POLICY) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenTermsOfUse = {
+                    navController.navigate(ROUTE_TERMS_OF_USE) {
+                        launchSingleTop = true
+                    }
+                },
             )
         }
 
@@ -198,6 +212,20 @@ fun VeresiyeNavGraph(
                 onDismissArchiveDialog = viewModel::dismissArchiveDialog,
                 onConfirmArchiveToggle = viewModel::confirmArchiveToggle,
                 onSnackbarShown = viewModel::clearSnackbarMessage,
+            )
+        }
+
+        composable(route = ROUTE_PRIVACY_POLICY) {
+            LegalDocumentScreen(
+                documentType = LegalDocumentType.PRIVACY_POLICY,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(route = ROUTE_TERMS_OF_USE) {
+            LegalDocumentScreen(
+                documentType = LegalDocumentType.TERMS_OF_USE,
+                onNavigateBack = { navController.popBackStack() },
             )
         }
     }

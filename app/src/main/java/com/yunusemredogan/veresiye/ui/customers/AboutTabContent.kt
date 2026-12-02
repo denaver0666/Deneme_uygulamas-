@@ -8,19 +8,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,10 +45,12 @@ import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 /**
  * Hakkında sekmesi.
  * Sürüm numarası uygulamanın gerçek BuildConfig.VERSION_NAME değerinden okunur;
- * iletişim bilgisi, e-posta veya web adresi içermez.
+ * Gizlilik Politikası ve Kullanım Koşulları çevrimdışı tam ekran sayfalarda açılır.
  */
 @Composable
 fun AboutTabContent(
+    onOpenPrivacyPolicy: () -> Unit = {},
+    onOpenTermsOfUse: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
@@ -130,11 +138,109 @@ fun AboutTabContent(
             )
         }
 
+        item(key = "about_legal_buttons") {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AboutLegalNavigationButton(
+                    icon = Icons.Rounded.PrivacyTip,
+                    label = stringResource(R.string.about_privacy_policy_button),
+                    testTag = "about_privacy_policy_button",
+                    onClick = onOpenPrivacyPolicy,
+                )
+                AboutLegalNavigationButton(
+                    icon = Icons.Rounded.Gavel,
+                    label = stringResource(R.string.about_terms_of_use_button),
+                    testTag = "about_terms_of_use_button",
+                    onClick = onOpenTermsOfUse,
+                )
+            }
+        }
+
+        item(key = "about_contact") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MailOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.about_contact_line),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("about_contact_text"),
+                    )
+                }
+            }
+        }
+
         item(key = "about_licenses") {
             AboutInfoCard(
                 icon = Icons.Rounded.Description,
                 title = stringResource(R.string.about_licenses_title),
                 description = stringResource(R.string.about_licenses_desc),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutLegalNavigationButton(
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
             )
         }
     }

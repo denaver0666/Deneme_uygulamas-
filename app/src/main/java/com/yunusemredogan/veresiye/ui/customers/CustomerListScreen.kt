@@ -109,6 +109,8 @@ fun CustomerListScreen(
     onSettingsMessageShown: () -> Unit,
     onBackupMessageShown: () -> Unit = {},
     onCsvMessageShown: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
+    onOpenTermsOfUse: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -238,7 +240,10 @@ fun CustomerListScreen(
                             )
                         }
                         MainTab.ABOUT -> {
-                            AboutTabContent()
+                            AboutTabContent(
+                                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                                onOpenTermsOfUse = onOpenTermsOfUse,
+                            )
                         }
                         MainTab.CUSTOMERS, MainTab.ARCHIVE -> {
                             CustomerDirectoryContent(

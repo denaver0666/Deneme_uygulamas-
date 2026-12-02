@@ -45,15 +45,25 @@
     <string name="balance_label_credit">Alacaklı (Fazla Ödeme)</string>
     <string name="badge_archived">Arşivli</string>
 
-    <!-- Hakkında Sekmesi (İletişim Bölümü Yok, Sürüm Dinamik) -->
+    <!-- Hakkında Sekmesi (Sürüm Dinamik) -->
     <string name="about_screen_title">Hakkında</string>
     <string name="about_version_label">Sürüm %1$s</string>
     <string name="about_summary_title">Çevrimdışı Esnaf Defteri</string>
     <string name="about_summary_desc">Veresiye Defteri, küçük esnafın müşteri borç ve tahsilatlarını internet olmadan yalnızca kendi telefonunda şifreli olarak takip etmesi için tasarlanmıştır.</string>
     <string name="about_security_title">Gizlilik ve Veri Güvenliği</string>
     <string name="about_security_desc">• İnternet izni ve bulut senkronizasyonu yoktur.\n• Tüm kayıtlar cihaz içinde SQLCipher ve Android Keystore ile şifrelenir.\n• Hesap kayıtları kalıcı olarak silinmez; düzeltmeler iptal kaydıyla izlenebilir kalır.</string>
+    <string name="about_privacy_policy_button">Gizlilik Politikası</string>
+    <string name="about_terms_of_use_button">Kullanım Koşulları</string>
+    <string name="about_contact_line">İletişim: yunusemredogan494@gmail.com</string>
     <string name="about_licenses_title">Yazı Tipi Lisansları</string>
     <string name="about_licenses_desc">Uygulama arayüzünde Inter ve Plus Jakarta Sans yazı tipleri kullanılmaktadır (SIL Open Font License 1.1).</string>
+
+    <!-- Yasal Belgeler (Gizlilik Politikası ve Kullanım Koşulları - Çevrimdışı) -->
+    <string name="legal_privacy_policy_title">Gizlilik Politikası</string>
+    <string name="legal_terms_of_use_title">Kullanım Koşulları</string>
+    <string name="legal_last_updated_label">Son güncelleme • Sürüm %1$s</string>
+    <string name="legal_privacy_policy_body">Veresiye Defteri, geliştirici: denaver0666. İletişim: yunusemredogan494@gmail.com\n\n1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, borç ve tahsilat kayıtları yalnızca sizin telefonunuzda şifreli olarak durur. Bize veya üçüncü kişilere gönderilmez.\n2. İnternet kullanmıyoruz. Uygulamada internet izni, reklam, analiz aracı, hesap açma ve bulut yedekleme yoktur. Çerez kullanılmaz.\n3. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı veya tutar yazmaz.\n4. Yedekler sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları şifresizdir, dikkatli saklayın.\n5. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n6. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n7. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur.</string>
+    <string name="legal_terms_of_use_body">1. Uygulama, kayıtlarınızı tutmanıza yardımcı bir defterdir; resmî muhasebe, fatura veya vergi belgesi yerine geçmez.\n2. Yedek almak sizin sorumluluğunuzdadır. Telefon kaybolması, bozulması, unutulan yedek şifresi veya yanlış geri yükleme nedeniyle oluşan veri kaybından geliştirici sorumlu tutulamaz.\n3. Hesaplamalar girdiğiniz verilere dayanır. Girdiğiniz bilgilerin doğruluğundan siz sorumlusunuz.\n4. Uygulama olduğu gibi sunulur. Yasaların izin verdiği ölçüde, kesintisiz ve hatasız çalışacağı garanti edilmez.\n5. Uygulamayı yalnızca kendi verileriniz veya aktarma yetkiniz olan veriler için kullanın.\n6. Sorular için: yunusemredogan494@gmail.com</string>
 
     <!-- Müşteri Ekle / Düzenle Formu ve Çakışan İsim Uyarısı -->
     <string name="dialog_add_customer_title">Yeni Müşteri Ekle</string>
