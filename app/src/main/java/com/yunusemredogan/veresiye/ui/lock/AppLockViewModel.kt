@@ -14,6 +14,9 @@ import com.yunusemredogan.veresiye.data.preferences.AppSettingsStore
 import com.yunusemredogan.veresiye.domain.logic.AppLockRecoveryPolicy
 import com.yunusemredogan.veresiye.domain.logic.AppLockSessionController
 import com.yunusemredogan.veresiye.domain.logic.LockAuthFailureReason
+import com.yunusemredogan.veresiye.domain.logic.ScreenshotAllowanceController
+import com.yunusemredogan.veresiye.domain.logic.ScreenshotAuthOutcome
+import com.yunusemredogan.veresiye.domain.logic.ScreenshotToggleFeedback
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +27,7 @@ import kotlinx.coroutines.launch
 data class AppLockAndSettingsUiState(
     val isSettingsLoaded: Boolean = false,
     val appLockEnabled: Boolean = false,
+    val allowScreenshots: Boolean = false,
     val dueNotificationsEnabled: Boolean = false,
     val lastBackupAtMillis: Long? = null,
     val isLocked: Boolean = false,
@@ -54,6 +58,7 @@ class AppLockViewModel(
 ) : AndroidViewModel(application) {
 
     private val sessionController = AppLockSessionController(clockMillisProvider = clockMillisProvider)
+    private val screenshotController = ScreenshotAllowanceController()
 
     private val _uiState = MutableStateFlow(
         AppLockAndSettingsUiState(
@@ -67,6 +72,7 @@ class AppLockViewModel(
             settingsStore.settingsFlow.collect { settings ->
                 val wasLoaded = _uiState.value.isSettingsLoaded
                 val locked = sessionController.onPreferencesLoaded(settings.appLockEnabled)
+                val allowScreenshots = screenshotController.onLockStateChanged(isLocked = locked)
                 val deviceSecure = DeviceAuthenticator.isDeviceSecure(getApplication())
 
                 _uiState.update { current ->
@@ -74,6 +80,7 @@ class AppLockViewModel(
                     current.copy(
                         isSettingsLoaded = true,
                         appLockEnabled = settings.appLockEnabled,
+                        allowScreenshots = allowScreenshots,
                         dueNotificationsEnabled = settings.dueNotificationsEnabled,
                         lastBackupAtMillis = settings.lastBackupAtMillis,
                         isLocked = locked,
@@ -92,20 +99,33 @@ class AppLockViewModel(
     /**
      * Ayarlar'daki kilit doğrulama penceresi açıkken bile uygulama arka plana alınırsa
      * zaman damgası her zaman kaydedilir; 60 saniye kuralı asla atlanmaz.
+     * Gerçek arka plana geçişte geçici ekran görüntüsü izni de hemen kapanır.
      */
     fun onAppBackgrounded(isChangingConfigurations: Boolean) {
         sessionController.onAppBackgrounded(isChangingConfigurations = isChangingConfigurations)
+        val allowScreenshots = screenshotController.onAppBackgrounded(
+            isChangingConfigurations = isChangingConfigurations,
+        )
+        _uiState.update { current ->
+            if (current.allowScreenshots == allowScreenshots) {
+                current
+            } else {
+                current.copy(allowScreenshots = allowScreenshots)
+            }
+        }
     }
 
     fun onAppForegrounded(isDeviceSecure: Boolean) {
         val wasLocked = _uiState.value.isLocked
         val nowLocked = sessionController.onAppForegrounded()
+        val allowScreenshots = screenshotController.onLockStateChanged(isLocked = nowLocked)
 
         _uiState.update { current ->
             val becameLocked = !wasLocked && nowLocked
             val shouldPrompt = becameLocked && isDeviceSecure
             current.copy(
                 isLocked = nowLocked,
+                allowScreenshots = allowScreenshots,
                 isDeviceSecure = isDeviceSecure,
                 lockFailureReason = if (becameLocked) LockAuthFailureReason.NONE else current.lockFailureReason,
                 lockPromptRequestId = if (shouldPrompt) {
@@ -280,6 +300,72 @@ class AppLockViewModel(
                 showNoScreenLockSettingsWarning = true,
             )
         }
+    }
+
+    /**
+     * Ekran görüntüsü iznini kapatmak kimlik doğrulaması gerektirmez; yalnızca bellekte kapanır.
+     */
+    fun disableAllowScreenshots() {
+        screenshotController.disableWithoutAuth()
+        _uiState.update {
+            it.copy(
+                allowScreenshots = false,
+                settingsMessageRes = R.string.settings_allow_screenshots_disabled_msg,
+            )
+        }
+    }
+
+    fun onAllowScreenshotsNoScreenLock() {
+        val feedback = screenshotController.onAuthResultForEnable(
+            outcome = ScreenshotAuthOutcome.NO_SCREEN_LOCK,
+            isAppLocked = _uiState.value.isLocked,
+        )
+        _uiState.update { current ->
+            current.copy(
+                allowScreenshots = screenshotController.allowScreenshots,
+                isDeviceSecure = false,
+                settingsMessageRes = feedbackToMessageRes(feedback) ?: current.settingsMessageRes,
+            )
+        }
+    }
+
+    fun onAllowScreenshotsAuthResult(
+        result: DeviceAuthResult,
+        isDeviceSecure: Boolean,
+    ) {
+        val outcome = when (result) {
+            DeviceAuthResult.Succeeded -> ScreenshotAuthOutcome.SUCCEEDED
+            DeviceAuthResult.Cancelled -> ScreenshotAuthOutcome.CANCELLED
+            DeviceAuthResult.NoScreenLock -> if (isDeviceSecure) {
+                ScreenshotAuthOutcome.FAILED
+            } else {
+                ScreenshotAuthOutcome.NO_SCREEN_LOCK
+            }
+            DeviceAuthResult.Lockout,
+            DeviceAuthResult.TemporaryError,
+            -> ScreenshotAuthOutcome.FAILED
+        }
+        val feedback = screenshotController.onAuthResultForEnable(
+            outcome = outcome,
+            isAppLocked = _uiState.value.isLocked,
+        )
+        _uiState.update { current ->
+            current.copy(
+                allowScreenshots = screenshotController.allowScreenshots,
+                isDeviceSecure = isDeviceSecure,
+                settingsMessageRes = feedbackToMessageRes(feedback) ?: current.settingsMessageRes,
+            )
+        }
+    }
+
+    @StringRes
+    private fun feedbackToMessageRes(feedback: ScreenshotToggleFeedback): Int? = when (feedback) {
+        ScreenshotToggleFeedback.ENABLED -> R.string.settings_allow_screenshots_enabled_msg
+        ScreenshotToggleFeedback.DISABLED -> R.string.settings_allow_screenshots_disabled_msg
+        ScreenshotToggleFeedback.CANCELLED -> R.string.settings_allow_screenshots_cancelled_msg
+        ScreenshotToggleFeedback.NO_SCREEN_LOCK -> R.string.settings_allow_screenshots_no_screen_lock_msg
+        ScreenshotToggleFeedback.FAILED -> R.string.settings_allow_screenshots_failed_msg
+        ScreenshotToggleFeedback.IGNORED_WHILE_LOCKED -> null
     }
 
     fun setDueNotificationsEnabled(enabled: Boolean) {

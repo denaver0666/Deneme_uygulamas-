@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
@@ -57,6 +58,7 @@ import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 fun SettingsTabContent(
     uiState: AppLockAndSettingsUiState,
     onRequestAppLockToggle: (Boolean) -> Unit,
+    onRequestAllowScreenshotsToggle: (Boolean) -> Unit = {},
     onDueNotificationsToggle: (Boolean) -> Unit,
     onNotificationPermissionDenied: () -> Unit,
     isBackupBusy: Boolean = false,
@@ -255,6 +257,96 @@ fun SettingsTabContent(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        item(key = "allow_screenshots_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_allow_screenshots_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (uiState.allowScreenshots) {
+                                semanticColors.warningContainer
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Screenshot,
+                                    contentDescription = stringResource(R.string.cd_screenshot_icon),
+                                    tint = if (uiState.allowScreenshots) {
+                                        semanticColors.warning
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_allow_screenshots_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (uiState.allowScreenshots) {
+                                        R.string.settings_status_enabled
+                                    } else {
+                                        R.string.settings_status_disabled
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (uiState.allowScreenshots) {
+                                    semanticColors.warning
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+
+                        Switch(
+                            checked = uiState.allowScreenshots,
+                            onCheckedChange = { targetEnabled ->
+                                onRequestAllowScreenshotsToggle(targetEnabled)
+                            },
+                            modifier = Modifier.testTag("settings_allow_screenshots_switch"),
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.settings_allow_screenshots_warning),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("settings_allow_screenshots_warning"),
+                    )
                 }
             }
         }

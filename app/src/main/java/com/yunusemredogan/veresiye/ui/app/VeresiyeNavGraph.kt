@@ -85,6 +85,7 @@ fun VeresiyeNavGraph(
     backupUiState: BackupRestoreUiState = BackupRestoreUiState(),
     csvUiState: CsvTransferUiState = CsvTransferUiState(),
     onRequestAppLockToggle: (Boolean) -> Unit = {},
+    onRequestAllowScreenshotsToggle: (Boolean) -> Unit = {},
     onDueNotificationsToggle: (Boolean) -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
     onStartBackup: () -> Unit = {},
@@ -130,6 +131,7 @@ fun VeresiyeNavGraph(
                     }
                 },
                 onRequestAppLockToggle = onRequestAppLockToggle,
+                onRequestAllowScreenshotsToggle = onRequestAllowScreenshotsToggle,
                 onDueNotificationsToggle = onDueNotificationsToggle,
                 onNotificationPermissionDenied = onNotificationPermissionDenied,
                 onStartBackup = onStartBackup,

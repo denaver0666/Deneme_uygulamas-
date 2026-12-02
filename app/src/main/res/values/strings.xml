@@ -208,6 +208,7 @@
     <string name="cd_clear_due_date">Vade tarihini temizle</string>
     <string name="cd_ledger_icon">Veresiye defteri simgesi</string>
     <string name="cd_lock_icon">Uygulama kilidi simgesi</string>
+    <string name="cd_screenshot_icon">Ekran görüntüsü izni simgesi</string>
     <string name="cd_notification_icon">Vade bildirimi simgesi</string>
 
     <!-- 4. Aşama: Ayarlar Ekranı -->
@@ -225,6 +226,14 @@
     <string name="settings_app_lock_auth_cancelled">Kimlik doğrulaması tamamlanmadığı için ayar değişmedi.</string>
     <string name="settings_app_lock_auth_failed_error">Kimlik doğrulaması yapılamadı. Lütfen tekrar deneyin.</string>
 
+    <string name="settings_allow_screenshots_title">Ekran görüntüsüne izin ver</string>
+    <string name="settings_allow_screenshots_warning">Ekran görüntüsünde müşteri bilgileri görünür. Yalnızca gerektiğinde açın; uygulama kilitlendiğinde veya arka plana alındığında otomatik kapanır.</string>
+    <string name="settings_allow_screenshots_enabled_msg">Ekran görüntüsüne geçici olarak izin verildi.</string>
+    <string name="settings_allow_screenshots_disabled_msg">Ekran görüntüsü koruması tekrar açıldı.</string>
+    <string name="settings_allow_screenshots_cancelled_msg">Doğrulama iptal edildi; ekran görüntüsü koruması açık kaldı.</string>
+    <string name="settings_allow_screenshots_no_screen_lock_msg">Ekran görüntüsüne izin vermek için telefonunuzda ekran kilidi ayarlı olmalıdır.</string>
+    <string name="settings_allow_screenshots_failed_msg">Kimlik doğrulaması yapılamadı; ekran görüntüsü koruması açık kaldı.</string>
+
     <string name="settings_due_notifications_title">Vade Bildirimleri</string>
     <string name="settings_due_notifications_desc">Vadesi gelen ödenmemiş borçlar için günde bir kez yerel kontrol yapar. Kilit ekranında müşteri adı ve tutar görünmez.</string>
     <string name="settings_due_notifications_enabled_msg">Günlük vade bildirimleri açıldı.</string>
@@ -240,6 +249,8 @@
     <string name="biometric_enable_lock_subtitle">Uygulama kilidini etkinleştirmek için kimliğinizi doğrulayın.</string>
     <string name="biometric_disable_lock_title">Uygulama Kilidini Kapat</string>
     <string name="biometric_disable_lock_subtitle">Uygulama kilidini kapatmak için kimliğinizi doğrulayın.</string>
+    <string name="biometric_allow_screenshots_title">Ekran Görüntüsüne İzin Ver</string>
+    <string name="biometric_allow_screenshots_subtitle">Ekran görüntüsüne geçici izin vermek için kimliğinizi doğrulayın.</string>
 
     <!-- 4. Aşama: Tam Ekran Kilit Ekranı -->
     <string name="lock_screen_title">Veresiye Defteri Kilitli</string>

@@ -96,6 +96,7 @@ fun CustomerListScreen(
     onConfirmDuplicateAdd: () -> Unit,
     onCustomerClick: (Long) -> Unit,
     onRequestAppLockToggle: (Boolean) -> Unit,
+    onRequestAllowScreenshotsToggle: (Boolean) -> Unit = {},
     onDueNotificationsToggle: (Boolean) -> Unit,
     onNotificationPermissionDenied: () -> Unit,
     onStartBackup: () -> Unit = {},
@@ -227,6 +228,7 @@ fun CustomerListScreen(
                             SettingsTabContent(
                                 uiState = settingsUiState,
                                 onRequestAppLockToggle = onRequestAppLockToggle,
+                                onRequestAllowScreenshotsToggle = onRequestAllowScreenshotsToggle,
                                 onDueNotificationsToggle = onDueNotificationsToggle,
                                 onNotificationPermissionDenied = onNotificationPermissionDenied,
                                 isBackupBusy = backupUiState.isBusy,

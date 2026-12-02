@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.csv.CsvExportType
 import com.yunusemredogan.veresiye.domain.csv.CsvFileNaming
+import com.yunusemredogan.veresiye.domain.logic.ScreenshotProtectionPolicy
 import com.yunusemredogan.veresiye.ui.app.AppDatabaseState
 import com.yunusemredogan.veresiye.ui.app.DatabaseErrorScreen
 import com.yunusemredogan.veresiye.ui.app.DatabaseLoadingScreen
@@ -71,13 +72,13 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // FLAG_SECURE yalnızca release (yayın) sürümünde açıktır; debug APK'da test ve ekran görüntüsü için kapalı tutulur.
-        if (!BuildConfig.DEBUG) {
-            window.setFlags(
-                WindowManager.LayoutParams.FLAG_SECURE,
-                WindowManager.LayoutParams.FLAG_SECURE,
-            )
-        }
+        // FLAG_SECURE yalnızca release (yayın) sürümünde uygulanır; debug sürümünde kapalı kalır.
+        // Ekran dönmesi dahil pencere bayrağı her zaman geçici izin ve kilit durumuyla eşlenir.
+        val initialLockState = appLockViewModel.uiState.value
+        syncWindowScreenshotProtection(
+            allowScreenshots = initialLockState.allowScreenshots,
+            isLocked = initialLockState.isLocked,
+        )
 
         enableEdgeToEdge()
         setContent {
@@ -87,6 +88,13 @@ class MainActivity : FragmentActivity() {
                 val lockUiState by appLockViewModel.uiState.collectAsStateWithLifecycle()
                 val backupUiState by backupRestoreViewModel.uiState.collectAsStateWithLifecycle()
                 val csvUiState by csvTransferViewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(lockUiState.allowScreenshots, lockUiState.isLocked) {
+                    syncWindowScreenshotProtection(
+                        allowScreenshots = lockUiState.allowScreenshots,
+                        isLocked = lockUiState.isLocked,
+                    )
+                }
 
                 if (!lockUiState.isSettingsLoaded) {
                     DatabaseLoadingScreen()
@@ -124,6 +132,7 @@ class MainActivity : FragmentActivity() {
                                     backupUiState = backupUiState,
                                     csvUiState = csvUiState,
                                     onRequestAppLockToggle = ::handleAppLockToggleRequest,
+                                    onRequestAllowScreenshotsToggle = ::handleAllowScreenshotsToggleRequest,
                                     onDueNotificationsToggle = appLockViewModel::setDueNotificationsEnabled,
                                     onNotificationPermissionDenied = appLockViewModel::onNotificationPermissionDenied,
                                     onStartBackup = ::launchBackupFilePicker,
@@ -224,6 +233,11 @@ class MainActivity : FragmentActivity() {
         appLockViewModel.onAppForegrounded(
             isDeviceSecure = DeviceAuthenticator.isDeviceSecure(this),
         )
+        val currentLockState = appLockViewModel.uiState.value
+        syncWindowScreenshotProtection(
+            allowScreenshots = currentLockState.allowScreenshots,
+            isLocked = currentLockState.isLocked,
+        )
     }
 
     override fun onStop() {
@@ -231,6 +245,30 @@ class MainActivity : FragmentActivity() {
         appLockViewModel.onAppBackgrounded(
             isChangingConfigurations = isChangingConfigurations,
         )
+        val currentLockState = appLockViewModel.uiState.value
+        syncWindowScreenshotProtection(
+            allowScreenshots = currentLockState.allowScreenshots,
+            isLocked = currentLockState.isLocked,
+        )
+    }
+
+    private fun syncWindowScreenshotProtection(
+        allowScreenshots: Boolean,
+        isLocked: Boolean,
+    ) {
+        val shouldApplyFlagSecure = ScreenshotProtectionPolicy.shouldApplyFlagSecure(
+            isDebugBuild = BuildConfig.DEBUG,
+            allowScreenshots = allowScreenshots,
+            isAppLocked = isLocked,
+        )
+        if (shouldApplyFlagSecure) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE,
+            )
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun launchBackupFilePicker() {
@@ -307,6 +345,29 @@ class MainActivity : FragmentActivity() {
             onResult = { result ->
                 appLockViewModel.onSettingsAppLockAuthResult(
                     targetEnabled = targetEnabled,
+                    result = result,
+                    isDeviceSecure = DeviceAuthenticator.isDeviceSecure(this),
+                )
+            },
+        )
+    }
+
+    private fun handleAllowScreenshotsToggleRequest(targetEnabled: Boolean) {
+        if (!targetEnabled) {
+            appLockViewModel.disableAllowScreenshots()
+            return
+        }
+        val deviceSecure = DeviceAuthenticator.isDeviceSecure(this)
+        if (!deviceSecure) {
+            appLockViewModel.onAllowScreenshotsNoScreenLock()
+            return
+        }
+        DeviceAuthenticator.authenticate(
+            activity = this,
+            title = getString(R.string.biometric_allow_screenshots_title),
+            subtitle = getString(R.string.biometric_allow_screenshots_subtitle),
+            onResult = { result ->
+                appLockViewModel.onAllowScreenshotsAuthResult(
                     result = result,
                     isDeviceSecure = DeviceAuthenticator.isDeviceSecure(this),
                 )
