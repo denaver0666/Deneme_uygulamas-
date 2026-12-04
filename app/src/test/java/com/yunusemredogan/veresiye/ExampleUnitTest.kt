@@ -1,6 +1,7 @@
 package com.yunusemredogan.veresiye
 
 import java.io.File
+import java.util.Properties
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,9 +9,18 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
-    fun `application id and version match stage one config`() {
+    fun `application id and version match single source version properties`() {
+        val versionFile = listOf(File("../version.properties"), File("version.properties"))
+            .firstOrNull { it.isFile }
+            ?: error("version.properties bulunamadı")
+        val props = Properties().apply { versionFile.inputStream().use(::load) }
+        val expectedVersionName = props.getProperty("VERSION_NAME")?.trim().orEmpty()
+        val (major, minor, patch) = expectedVersionName.split(".").map { it.toInt() }
+        val expectedVersionCode = major * 10000 + minor * 100 + patch
+
         assertEquals("com.yunusemredogan.veresiye", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.0", BuildConfig.VERSION_NAME)
+        assertEquals(expectedVersionName, BuildConfig.VERSION_NAME)
+        assertEquals(expectedVersionCode, BuildConfig.VERSION_CODE)
     }
 
     @Test

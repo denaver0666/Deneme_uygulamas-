@@ -1,8 +1,35 @@
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
 }
+
+val versionPropsText = providers
+  .fileContents(rootProject.layout.projectDirectory.file("version.properties"))
+  .asText
+  .orElse(providers.provider { error("version.properties bulunamadı.") })
+  .get()
+val versionProps = Properties().apply { load(StringReader(versionPropsText)) }
+val appVersionName = versionProps.getProperty("VERSION_NAME")?.trim()
+  ?.takeIf { it.isNotEmpty() }
+  ?: error("version.properties içinde VERSION_NAME tanımlı değil.")
+val versionParts = appVersionName.split(".")
+require(versionParts.size == 3) {
+  "VERSION_NAME '$appVersionName' geçersiz; MAJOR.MINOR.PATCH biçiminde olmalıdır (ör. 1.0.1)."
+}
+val versionMajor = versionParts[0].toIntOrNull()
+  ?: error("VERSION_NAME major değeri geçersiz: '$appVersionName'")
+val versionMinor = versionParts[1].toIntOrNull()
+  ?: error("VERSION_NAME minor değeri geçersiz: '$appVersionName'")
+val versionPatch = versionParts[2].toIntOrNull()
+  ?: error("VERSION_NAME patch değeri geçersiz: '$appVersionName'")
+require(versionMajor >= 0 && versionMinor in 0..99 && versionPatch in 0..99) {
+  "VERSION_NAME '$appVersionName' aralık dışında; minor ve patch 0..99 olmalıdır."
+}
+val computedVersionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
 
 android {
   namespace = "com.yunusemredogan.veresiye"
@@ -12,8 +39,8 @@ android {
     applicationId = "com.yunusemredogan.veresiye"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = computedVersionCode
+    versionName = appVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
