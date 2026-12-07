@@ -29,6 +29,147 @@ jobs:
         with:
           name: veresiye-apk
           path: app/build/outputs/apk/release/*.apk
+      - name: Imzali AAB derle
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/veresiye.jks
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: bash gradlew bundleRelease
+      - name: AAB varlik ve imza dogrulama
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          AAB_FILES=(app/build/outputs/bundle/release/*.aab)
+          if [ "${#AAB_FILES[@]}" -ne 1 ]; then
+            echo "HATA: Tam 1 adet release AAB bekleniyordu, bulunan: ${#AAB_FILES[@]}"
+            ls -la app/build/outputs/bundle/release/ || true
+            exit 1
+          fi
+          AAB_PATH="${AAB_FILES[0]}"
+          echo "AAB bulundu: $AAB_PATH ($(stat -c%s "$AAB_PATH") bayt)"
+
+          VERIFY_OUT="$(jarsigner -verify "$AAB_PATH")"
+          echo "$VERIFY_OUT"
+          if ! printf '%s\n' "$VERIFY_OUT" | grep -q "jar verified."; then
+            echo "HATA: AAB imzali degil veya imza dogrulanamadi!"
+            exit 1
+          fi
+
+          FINGERPRINT="$(keytool -printcert -jarfile "$AAB_PATH" | grep -E '^[[:space:]]*SHA256:' | head -n 1 || true)"
+          if [ -z "$FINGERPRINT" ]; then
+            echo "HATA: AAB sertifikasindan SHA-256 parmak izi okunamadi!"
+            exit 1
+          fi
+          echo "AAB sertifika $FINGERPRINT"
+      - name: AAB 16 KB sayfa hizalama kontrolu
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          AAB_FILES=(app/build/outputs/bundle/release/*.aab)
+          AAB_PATH="${AAB_FILES[0]}"
+          AAB_TMP_DIR="$RUNNER_TEMP/aab_elf_check"
+          rm -rf "$AAB_TMP_DIR"
+          mkdir -p "$AAB_TMP_DIR"
+          trap 'rm -rf "$AAB_TMP_DIR"' EXIT
+
+          unzip -q "$AAB_PATH" "base/lib/*/*.so" -d "$AAB_TMP_DIR" || true
+          mapfile -t SO_FILES < <(find "$AAB_TMP_DIR" -type f -name '*.so' | sort)
+
+          if [ "${#SO_FILES[@]}" -eq 0 ]; then
+            echo "HATA: AAB icinde hic .so kutuphanesi bulunamadi (SQLCipher bekleniyordu)."
+            exit 1
+          fi
+
+          FAILED_FILES=()
+          CHECKED_64BIT=0
+          for SO_FILE in "${SO_FILES[@]}"; do
+            REL_PATH="${SO_FILE#"$AAB_TMP_DIR/"}"
+            ALIGNS="$(readelf -lW "$SO_FILE" | awk '$1 == "LOAD" { print $NF }')"
+            if [ -z "$ALIGNS" ]; then
+              echo "HATA: LOAD segmenti okunamadi: $REL_PATH"
+              FAILED_FILES+=("$REL_PATH (LOAD segmenti yok)")
+              continue
+            fi
+
+            if [[ "$REL_PATH" == base/lib/armeabi-v7a/* ]] || [[ "$REL_PATH" == base/lib/x86/* ]]; then
+              echo "BILGI (32-bit ABI): $REL_PATH -> LOAD Align: $(echo "$ALIGNS" | tr '\n' ' ')"
+              continue
+            fi
+
+            CHECKED_64BIT=$((CHECKED_64BIT + 1))
+            BAD_ALIGN=""
+            while IFS= read -r ALIGN_HEX; do
+              [ -z "$ALIGN_HEX" ] && continue
+              ALIGN_DEC=$((ALIGN_HEX))
+              if (( ALIGN_DEC < 16384 )); then
+                BAD_ALIGN="${BAD_ALIGN} ${ALIGN_HEX}"
+              fi
+            done <<< "$ALIGNS"
+
+            if [ -n "$BAD_ALIGN" ]; then
+              echo "UYGUNSUZ (16 KB altinda): $REL_PATH ->$BAD_ALIGN"
+              FAILED_FILES+=("$REL_PATH (Align:$BAD_ALIGN)")
+            else
+              echo "UYGUN (>= 16 KB): $REL_PATH -> LOAD Align: $(echo "$ALIGNS" | tr '\n' ' ')"
+            fi
+          done
+
+          if [ "$CHECKED_64BIT" -eq 0 ]; then
+            echo "HATA: AAB icinde 64-bit (arm64-v8a / x86_64) .so kutuphanesi bulunamadi."
+            exit 1
+          fi
+
+          if [ "${#FAILED_FILES[@]}" -gt 0 ]; then
+            echo "HATA: 16 KB (0x4000) sayfa hizalamasina uymayan 64-bit kutuphaneler:"
+            printf '  - %s\n' "${FAILED_FILES[@]}"
+            exit 1
+          fi
+          echo "Tum 64-bit yerel kutuphaneler ($CHECKED_64BIT dosya) 16 KB hizalamasina uygun."
+      - name: INTERNET izni olmadigini dogrula
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          APK_FILES=(app/build/outputs/apk/release/*.apk)
+          if [ "${#APK_FILES[@]}" -ne 1 ]; then
+            echo "HATA: Tam 1 adet release APK bekleniyordu, bulunan: ${#APK_FILES[@]}"
+            exit 1
+          fi
+          APK_PATH="${APK_FILES[0]}"
+
+          AAPT2_BIN="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -maxdepth 2 -type f -name aapt2 | sort -V | tail -n 1 || true)"
+          if [ -z "$AAPT2_BIN" ]; then
+            echo "HATA: aapt2 araci Android SDK icinde bulunamadi."
+            exit 1
+          fi
+          echo "aapt2 kullaniliyor: $AAPT2_BIN"
+
+          APK_PERMS="$("$AAPT2_BIN" dump permissions "$APK_PATH")"
+          echo "$APK_PERMS"
+          if printf '%s\n' "$APK_PERMS" | grep -q "android.permission.INTERNET"; then
+            echo "HATA: Release APK icinde android.permission.INTERNET izni tespit edildi!"
+            exit 1
+          fi
+
+          AAB_FILES=(app/build/outputs/bundle/release/*.aab)
+          AAB_PATH="${AAB_FILES[0]}"
+          AAB_MANIFEST="$RUNNER_TEMP/aab_manifest.pb"
+          trap 'rm -f "$AAB_MANIFEST"' EXIT
+          unzip -p "$AAB_PATH" base/manifest/AndroidManifest.xml > "$AAB_MANIFEST"
+          if [ ! -s "$AAB_MANIFEST" ]; then
+            echo "HATA: AAB icinden base/manifest/AndroidManifest.xml cikarilamadi!"
+            exit 1
+          fi
+          if grep -aq "android.permission.INTERNET" "$AAB_MANIFEST"; then
+            echo "HATA: Release AAB manifestinde android.permission.INTERNET izni tespit edildi!"
+            exit 1
+          fi
+          echo "Dogrulandi: Hem release APK hem release AAB icinde INTERNET izni yok."
+      - name: AAB yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: veresiye-aab
+          path: app/build/outputs/bundle/release/*.aab
       - name: Testler
         run: bash gradlew testDebugUnitTest
       - name: Imza dosyasini sil
