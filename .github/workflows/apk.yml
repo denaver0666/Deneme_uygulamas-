@@ -49,13 +49,15 @@ jobs:
           echo "AAB bulundu: $AAB_PATH ($(stat -c%s "$AAB_PATH") bayt)"
 
           VERIFY_OUT="$(jarsigner -verify "$AAB_PATH")"
-          echo "$VERIFY_OUT"
-          if ! printf '%s\n' "$VERIFY_OUT" | grep -q "jar verified."; then
+          head -n 5 <<< "$VERIFY_OUT"
+          if ! grep -q "jar verified." <<< "$VERIFY_OUT"; then
             echo "HATA: AAB imzali degil veya imza dogrulanamadi!"
             exit 1
           fi
+          echo "jar verified."
 
-          FINGERPRINT="$(keytool -printcert -jarfile "$AAB_PATH" | grep -E '^[[:space:]]*SHA256:' | head -n 1 || true)"
+          CERT_OUT="$(keytool -printcert -jarfile "$AAB_PATH")"
+          FINGERPRINT="$(grep -m 1 -E '^[[:space:]]*SHA256:' <<< "$CERT_OUT" || true)"
           if [ -z "$FINGERPRINT" ]; then
             echo "HATA: AAB sertifikasindan SHA-256 parmak izi okunamadi!"
             exit 1
@@ -146,7 +148,7 @@ jobs:
 
           APK_PERMS="$("$AAPT2_BIN" dump permissions "$APK_PATH")"
           echo "$APK_PERMS"
-          if printf '%s\n' "$APK_PERMS" | grep -q "android.permission.INTERNET"; then
+          if grep -q "android.permission.INTERNET" <<< "$APK_PERMS"; then
             echo "HATA: Release APK icinde android.permission.INTERNET izni tespit edildi!"
             exit 1
           fi
