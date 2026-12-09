@@ -14,7 +14,7 @@ import java.util.Properties
 class AppVersionConfigTest {
 
     @Test
-    fun `version properties defines 1_0_2 and matches BuildConfig`() {
+    fun `version properties defines 1_0_3 and matches BuildConfig`() {
         val versionFile = listOf(File("../version.properties"), File("version.properties"))
             .firstOrNull { it.isFile }
             ?: error("version.properties bulunamadı")
@@ -22,9 +22,9 @@ class AppVersionConfigTest {
         val props = Properties().apply { versionFile.inputStream().use(::load) }
         val versionName = props.getProperty("VERSION_NAME")?.trim().orEmpty()
 
-        assertEquals("1.0.2", versionName)
+        assertEquals("1.0.3", versionName)
         assertEquals(versionName, BuildConfig.VERSION_NAME)
-        assertEquals(10002, BuildConfig.VERSION_CODE)
+        assertEquals(10003, BuildConfig.VERSION_CODE)
         assertEquals(computeVersionCode(versionName), BuildConfig.VERSION_CODE)
     }
 
