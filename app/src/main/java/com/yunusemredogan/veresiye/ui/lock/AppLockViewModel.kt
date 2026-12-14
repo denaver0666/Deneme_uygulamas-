@@ -30,6 +30,7 @@ data class AppLockAndSettingsUiState(
     val allowScreenshots: Boolean = false,
     val dueNotificationsEnabled: Boolean = false,
     val lastBackupAtMillis: Long? = null,
+    val businessName: String = "",
     val isLocked: Boolean = false,
     val isDeviceSecure: Boolean = true,
     val lockFailureReason: LockAuthFailureReason = LockAuthFailureReason.NONE,
@@ -83,6 +84,7 @@ class AppLockViewModel(
                         allowScreenshots = allowScreenshots,
                         dueNotificationsEnabled = settings.dueNotificationsEnabled,
                         lastBackupAtMillis = settings.lastBackupAtMillis,
+                        businessName = settings.businessName,
                         isLocked = locked,
                         isDeviceSecure = deviceSecure,
                         lockPromptRequestId = if (shouldAutoPrompt) {
@@ -412,6 +414,27 @@ class AppLockViewModel(
             }
             if (saved.isSuccess) {
                 _uiState.update { it.copy(lastBackupAtMillis = timestampMillis) }
+            }
+        }
+    }
+
+    fun saveBusinessName(name: String) {
+        val cleaned = name.trim()
+        viewModelScope.launch {
+            val saved = runCatchingSafe {
+                settingsStore.setBusinessName(cleaned)
+            }
+            if (saved.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        businessName = cleaned,
+                        settingsMessageRes = R.string.settings_business_name_saved_msg,
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(settingsMessageRes = R.string.settings_save_error)
+                }
             }
         }
     }

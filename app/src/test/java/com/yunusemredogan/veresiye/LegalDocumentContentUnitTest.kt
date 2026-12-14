@@ -37,13 +37,14 @@ class LegalDocumentContentUnitTest {
 
         val expectedPrivacyPolicy =
             "Veresiye Defteri, geliştirici: denaver0666. İletişim: yunusemredogan494@gmail.com\n\n" +
-                "1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, borç ve tahsilat kayıtları yalnızca sizin telefonunuzda şifreli olarak durur. Bize veya üçüncü kişilere gönderilmez.\n" +
+                "1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, hesap türü, isteğe bağlı firma unvanı, vergi dairesi, vergi no / TC kimlik no, borç, tahsilat ve ödeme türü kayıtları yalnızca sizin telefonunuzda şifreli yerel veritabanında durur; isteğe bağlı işletme adı da yalnızca cihazınızdaki yerel ayarlarda saklanır. Bu veriler bize veya üçüncü kişilere gönderilmez.\n" +
                 "2. İnternet kullanmıyoruz. Uygulamada internet izni, reklam, analiz aracı, hesap açma ve bulut yedekleme yoktur. Çerez kullanılmaz.\n" +
-                "3. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı veya tutar yazmaz.\n" +
-                "4. Yedekler sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları şifresizdir, dikkatli saklayın.\n" +
-                "5. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n" +
-                "6. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n" +
-                "7. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur."
+                "3. PDF ekstreler ve paylaşma. Müşteri ekstresi yalnızca siz istediğinizde cihazınızda oluşturulur, geçici olarak uygulama önbelleğinde tutulur ve siz paylaşmayı veya yazdırmayı seçmedikçe cihazdan çıkmaz. Paylaşma yalnızca Android paylaşım menüsü üzerinden sizin seçtiğiniz uygulamayla gerçekleşir.\n" +
+                "4. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı, firma bilgisi veya tutar yazmaz.\n" +
+                "5. Yedekler ve dışa aktarma sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları (vergi no ve firma bilgileri dahil) şifresizdir, dikkatli saklayın.\n" +
+                "6. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin ve firmaların bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n" +
+                "7. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n" +
+                "8. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur."
 
         val expectedTermsOfUse =
             "1. Uygulama, kayıtlarınızı tutmanıza yardımcı bir defterdir; resmî muhasebe, fatura veya vergi belgesi yerine geçmez.\n" +
@@ -60,6 +61,10 @@ class LegalDocumentContentUnitTest {
         assertEquals("Kullanım Koşulları", strings["legal_terms_of_use_title"])
         assertTrue(strings["legal_last_updated_label"].orEmpty().contains("Son güncelleme"))
         assertTrue(strings["legal_last_updated_label"].orEmpty().contains("%1\$s"))
+
+        val csvCustomersWarning = unescapeAndroidXmlNewlines(strings.getValue("dialog_csv_export_warning_customers_body"))
+        assertTrue(csvCustomersWarning.contains("CSV şifresizdir"))
+        assertTrue(csvCustomersWarning.contains("vergi no"))
 
         assertEquals(expectedPrivacyPolicy, unescapeAndroidXmlNewlines(strings.getValue("legal_privacy_policy_body")))
         assertEquals(expectedTermsOfUse, unescapeAndroidXmlNewlines(strings.getValue("legal_terms_of_use_body")))

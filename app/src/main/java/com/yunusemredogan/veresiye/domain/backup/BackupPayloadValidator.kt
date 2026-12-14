@@ -22,11 +22,12 @@ import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 object BackupPayloadValidator {
 
     const val SUPPORTED_FORMAT_VERSION = 1
-    const val SUPPORTED_SCHEMA_VERSION = 1
+    const val MIN_SUPPORTED_SCHEMA_VERSION = 1
+    const val SUPPORTED_SCHEMA_VERSION = 2
 
     fun validate(payload: BackupPayload): BackupCryptoResult<ValidatedBackup> {
         if (payload.backupFormatVersion != SUPPORTED_FORMAT_VERSION ||
-            payload.schemaVersion != SUPPORTED_SCHEMA_VERSION
+            payload.schemaVersion !in MIN_SUPPORTED_SCHEMA_VERSION..SUPPORTED_SCHEMA_VERSION
         ) {
             return fail(PayloadCorruptionReason.UNSUPPORTED_VERSION)
         }

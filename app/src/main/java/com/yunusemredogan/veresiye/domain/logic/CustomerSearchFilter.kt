@@ -19,6 +19,9 @@ object CustomerSearchFilter {
 
         return customers.filter { item ->
             val nameMatch = item.customer.name.lowercase(turkishLocale).contains(lowerQuery)
+            val companyMatch = item.customer.companyTitle
+                ?.lowercase(turkishLocale)
+                ?.contains(lowerQuery) == true
             val phoneMatch = if (item.customer.phone != null) {
                 val rawPhoneMatch = item.customer.phone.lowercase(turkishLocale).contains(lowerQuery)
                 val digitPhoneMatch = digitsQuery.isNotEmpty() &&
@@ -27,7 +30,7 @@ object CustomerSearchFilter {
             } else {
                 false
             }
-            nameMatch || phoneMatch
+            nameMatch || companyMatch || phoneMatch
         }
     }
 

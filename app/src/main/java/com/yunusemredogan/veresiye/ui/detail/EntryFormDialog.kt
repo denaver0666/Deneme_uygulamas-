@@ -3,6 +3,8 @@ package com.yunusemredogan.veresiye.ui.detail
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,14 +51,16 @@ import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EntryFormDialog(
     state: EntryFormDialogState,
     todayUtcMidnightMillis: Long,
     onEntryTypeChange: (LedgerEntryType) -> Unit,
+    onPaymentMethodChange: (PaymentMethod) -> Unit = {},
     onAmountChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onCorrectionReasonChange: (String) -> Unit,
@@ -73,6 +77,7 @@ fun EntryFormDialog(
     val semanticColors = VeresiyeTheme.semanticColors
     val isRefundMode = state.mode is EntryFormMode.AddRefund
     val showDueDateField = !isRefundMode && state.entryType == LedgerEntryType.DEBT
+    val showPaymentMethodField = !isRefundMode && state.entryType == LedgerEntryType.PAYMENT
 
     val titleRes = when (state.mode) {
         EntryFormMode.AddDebt -> R.string.dialog_add_debt_title
@@ -252,6 +257,49 @@ fun EntryFormDialog(
                         .fillMaxWidth()
                         .testTag("entry_amount_input"),
                 )
+
+                // Ödeme Türü (yalnızca Tahsilat ekleme/düzeltmede; tek dokunuşla seçim)
+                if (showPaymentMethodField) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.field_payment_method_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PaymentMethod.entries.forEach { method ->
+                                val labelRes = when (method) {
+                                    PaymentMethod.CASH -> R.string.payment_method_cash
+                                    PaymentMethod.CARD -> R.string.payment_method_card
+                                    PaymentMethod.BANK_TRANSFER -> R.string.payment_method_bank_transfer
+                                    PaymentMethod.OTHER -> R.string.payment_method_other
+                                }
+                                FilterChip(
+                                    selected = state.paymentMethod == method,
+                                    onClick = { if (!state.isSubmitting) onPaymentMethodChange(method) },
+                                    enabled = !state.isSubmitting,
+                                    label = {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = semanticColors.collectionContainer,
+                                        selectedLabelColor = semanticColors.onCollectionContainer,
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("payment_method_chip_${method.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // İşlem Tarihi Seçici
                 DateFieldCard(

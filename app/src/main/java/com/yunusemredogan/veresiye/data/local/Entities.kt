@@ -6,10 +6,12 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 
 @Entity(
     tableName = "customers",
@@ -32,6 +34,14 @@ data class CustomerEntity(
     val createdAtMillis: Long,
     @ColumnInfo(name = "updated_at_millis")
     val updatedAtMillis: Long,
+    @ColumnInfo(name = "account_type", defaultValue = "'INDIVIDUAL'")
+    val accountType: AccountType = AccountType.INDIVIDUAL,
+    @ColumnInfo(name = "company_title")
+    val companyTitle: String? = null,
+    @ColumnInfo(name = "tax_office")
+    val taxOffice: String? = null,
+    @ColumnInfo(name = "tax_number")
+    val taxNumber: String? = null,
 )
 
 @Entity(
@@ -79,6 +89,8 @@ data class LedgerEntryEntity(
     val reversesEntryId: Long? = null,
     @ColumnInfo(name = "created_at_millis")
     val createdAtMillis: Long,
+    @ColumnInfo(name = "payment_method")
+    val paymentMethod: PaymentMethod? = null,
 )
 
 data class CustomerWithBalanceRow(
@@ -95,6 +107,10 @@ fun CustomerEntity.toDomain(): Customer = Customer(
     isArchived = isArchived,
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
+    accountType = accountType,
+    companyTitle = companyTitle,
+    taxOffice = taxOffice,
+    taxNumber = taxNumber,
 )
 
 fun LedgerEntryEntity.toDomain(): LedgerEntry = LedgerEntry(
@@ -107,6 +123,7 @@ fun LedgerEntryEntity.toDomain(): LedgerEntry = LedgerEntry(
     note = note,
     reversesEntryId = reversesEntryId,
     createdAtMillis = createdAtMillis,
+    paymentMethod = paymentMethod,
 )
 
 fun CustomerWithBalanceRow.toDomain(): CustomerWithBalance = CustomerWithBalance(

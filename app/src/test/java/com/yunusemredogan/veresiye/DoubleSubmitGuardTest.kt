@@ -195,6 +195,10 @@ class DoubleSubmitGuardTest {
             name: String,
             phone: String?,
             nowMillis: Long,
+            accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+            companyTitle: String?,
+            taxOffice: String?,
+            taxNumber: String?,
         ): CustomerMutationResult {
             addCustomerCallCount.incrementAndGet()
             writeGate.await()
@@ -206,6 +210,10 @@ class DoubleSubmitGuardTest {
             name: String,
             phone: String?,
             nowMillis: Long,
+            accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+            companyTitle: String?,
+            taxOffice: String?,
+            taxNumber: String?,
         ): CustomerMutationResult = CustomerMutationResult.Success(customerId)
 
         override suspend fun archiveCustomer(customerId: Long, nowMillis: Long): ArchiveCustomerResult =
@@ -234,6 +242,7 @@ class DoubleSubmitGuardTest {
             entryDateMillis: Long,
             note: String?,
             nowMillis: Long,
+            paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): EntryMutationResult = EntryMutationResult.Success(11L)
 
         override suspend fun addPaymentCappedToCurrentDebt(
@@ -242,6 +251,7 @@ class DoubleSubmitGuardTest {
             entryDateMillis: Long,
             note: String?,
             nowMillis: Long,
+            paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): com.yunusemredogan.veresiye.domain.model.CappedPaymentResult =
             com.yunusemredogan.veresiye.domain.model.CappedPaymentResult.NoDebtToPay
 
@@ -268,6 +278,7 @@ class DoubleSubmitGuardTest {
             newNote: String?,
             reversalNote: String?,
             nowMillis: Long,
+            newPaymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): CorrectionResult = CorrectionResult.Success(13L, 14L)
     }
 }

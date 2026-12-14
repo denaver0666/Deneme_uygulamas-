@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yunusemredogan.veresiye.data.statement.StatementCacheCleaner
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.csv.CsvExportType
 import com.yunusemredogan.veresiye.domain.csv.CsvFileNaming
@@ -71,6 +72,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Geçici PDF ekstre dosyalarını uygulama açılışında temizle (kişisel veri önbellekte kalmaz).
+        StatementCacheCleaner.clearAll(applicationContext)
 
         // FLAG_SECURE yalnızca release (yayın) sürümünde uygulanır; debug sürümünde kapalı kalır.
         // Ekran dönmesi dahil pencere bayrağı her zaman geçici izin ve kilit durumuyla eşlenir.
@@ -135,6 +139,7 @@ class MainActivity : FragmentActivity() {
                                     onRequestAllowScreenshotsToggle = ::handleAllowScreenshotsToggleRequest,
                                     onDueNotificationsToggle = appLockViewModel::setDueNotificationsEnabled,
                                     onNotificationPermissionDenied = appLockViewModel::onNotificationPermissionDenied,
+                                    onSaveBusinessName = appLockViewModel::saveBusinessName,
                                     onStartBackup = ::launchBackupFilePicker,
                                     onStartRestore = ::launchRestoreFilePicker,
                                     onExportCustomersCsv = {

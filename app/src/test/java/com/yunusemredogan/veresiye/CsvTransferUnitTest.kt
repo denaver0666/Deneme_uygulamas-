@@ -92,13 +92,13 @@ class CsvTransferUnitTest {
         )
 
         val text = String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
-        assertTrue(text.startsWith("Ad Soyad;Telefon;Bakiye (TL);Durum\r\n"))
+        assertTrue(text.startsWith("Ad Soyad;Telefon;Bakiye (TL);Durum;Hesap Türü;Firma Unvanı;Vergi Dairesi;Vergi No\r\n"))
         // +90 ile başlayan telefon metin alanı olduğu için tek tırnakla korunur
-        assertTrue(text.contains("Şükran Öztürk;'+90 532 123 45 67;125,50;Aktif\r\n"))
+        assertTrue(text.contains("Şükran Öztürk;'+90 532 123 45 67;125,50;Aktif;Şahıs;;;\r\n"))
         // = ile başlayan müşteri adı formül enjeksiyonuna karşı korunur, ancak eksi bakiye sayı olarak kalır!
-        assertTrue(text.contains("'=CMD('calc');0533 000 11 22;-50,25;Aktif\r\n"))
+        assertTrue(text.contains("'=CMD('calc');0533 000 11 22;-50,25;Aktif;Şahıs;;;\r\n"))
         // Arşivli müşteri durumu doğru yazılır
-        assertTrue(text.contains("Arşivli Müşteri;;0,00;Arşivli\r\n"))
+        assertTrue(text.contains("Arşivli Müşteri;;0,00;Arşivli;Şahıs;;;\r\n"))
     }
 
     @Test

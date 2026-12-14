@@ -31,7 +31,7 @@
     <string name="total_receivable_active_summary">%1$d aktif müşteri • %2$d borçlu</string>
     <string name="archive_header_title">Arşivlenmiş Müşteriler</string>
     <string name="archive_header_summary">%1$d arşivli müşteri</string>
-    <string name="search_customers_placeholder">Ad veya telefon ile ara…</string>
+    <string name="search_customers_placeholder">Ad, firma unvanı veya telefon ile ara…</string>
     <string name="action_add_customer">Yeni Müşteri</string>
     <string name="empty_active_customers_title">Henüz müşteri eklenmedi</string>
     <string name="empty_active_customers_desc">İlk müşterinizi eklemek için aşağıdaki \"Yeni Müşteri\" butonuna dokunun. Tüm kayıtlar yalnızca bu telefonda şifreli tutulur.</string>
@@ -44,6 +44,8 @@
     <string name="balance_label_settled">Hesap Denk</string>
     <string name="balance_label_credit">Alacaklı (Fazla Ödeme)</string>
     <string name="badge_archived">Arşivli</string>
+    <string name="badge_company">Firma</string>
+    <string name="badge_individual">Şahıs</string>
 
     <!-- Hakkında Sekmesi (Sürüm Dinamik) -->
     <string name="about_screen_title">Hakkında</string>
@@ -62,7 +64,7 @@
     <string name="legal_privacy_policy_title">Gizlilik Politikası</string>
     <string name="legal_terms_of_use_title">Kullanım Koşulları</string>
     <string name="legal_last_updated_label">Son güncelleme • Sürüm %1$s</string>
-    <string name="legal_privacy_policy_body">Veresiye Defteri, geliştirici: denaver0666. İletişim: yunusemredogan494@gmail.com\n\n1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, borç ve tahsilat kayıtları yalnızca sizin telefonunuzda şifreli olarak durur. Bize veya üçüncü kişilere gönderilmez.\n2. İnternet kullanmıyoruz. Uygulamada internet izni, reklam, analiz aracı, hesap açma ve bulut yedekleme yoktur. Çerez kullanılmaz.\n3. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı veya tutar yazmaz.\n4. Yedekler sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları şifresizdir, dikkatli saklayın.\n5. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n6. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n7. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur.</string>
+    <string name="legal_privacy_policy_body">Veresiye Defteri, geliştirici: denaver0666. İletişim: yunusemredogan494@gmail.com\n\n1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, hesap türü, isteğe bağlı firma unvanı, vergi dairesi, vergi no / TC kimlik no, borç, tahsilat ve ödeme türü kayıtları yalnızca sizin telefonunuzda şifreli yerel veritabanında durur; isteğe bağlı işletme adı da yalnızca cihazınızdaki yerel ayarlarda saklanır. Bu veriler bize veya üçüncü kişilere gönderilmez.\n2. İnternet kullanmıyoruz. Uygulamada internet izni, reklam, analiz aracı, hesap açma ve bulut yedekleme yoktur. Çerez kullanılmaz.\n3. PDF ekstreler ve paylaşma. Müşteri ekstresi yalnızca siz istediğinizde cihazınızda oluşturulur, geçici olarak uygulama önbelleğinde tutulur ve siz paylaşmayı veya yazdırmayı seçmedikçe cihazdan çıkmaz. Paylaşma yalnızca Android paylaşım menüsü üzerinden sizin seçtiğiniz uygulamayla gerçekleşir.\n4. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı, firma bilgisi veya tutar yazmaz.\n5. Yedekler ve dışa aktarma sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları (vergi no ve firma bilgileri dahil) şifresizdir, dikkatli saklayın.\n6. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin ve firmaların bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n7. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n8. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur.</string>
     <string name="legal_terms_of_use_body">1. Uygulama, kayıtlarınızı tutmanıza yardımcı bir defterdir; resmî muhasebe, fatura veya vergi belgesi yerine geçmez.\n2. Yedek almak sizin sorumluluğunuzdadır. Telefon kaybolması, bozulması, unutulan yedek şifresi veya yanlış geri yükleme nedeniyle oluşan veri kaybından geliştirici sorumlu tutulamaz.\n3. Hesaplamalar girdiğiniz verilere dayanır. Girdiğiniz bilgilerin doğruluğundan siz sorumlusunuz.\n4. Uygulama olduğu gibi sunulur. Yasaların izin verdiği ölçüde, kesintisiz ve hatasız çalışacağı garanti edilmez.\n5. Uygulamayı yalnızca kendi verileriniz veya aktarma yetkiniz olan veriler için kullanın.\n6. Sorular için: yunusemredogan494@gmail.com</string>
 
     <!-- Müşteri Ekle / Düzenle Formu ve Çakışan İsim Uyarısı -->
@@ -361,8 +363,8 @@
 
     <!-- CSV Dışa Aktarma Şifresiz Veri Uyarısı -->
     <string name="dialog_csv_export_warning_title">Şifresiz Dosya Uyarısı</string>
-    <string name="dialog_csv_export_warning_customers_body">CSV şifresizdir ve kişisel veri içerir; yedek yerine geçmez.\n\nAktif ve arşivli tüm müşteriler (ad, telefon, bakiye ve arşiv durumu) seçeceğiniz konuma kaydedilecektir.</string>
-    <string name="dialog_csv_export_warning_entries_body">CSV şifresizdir ve kişisel veri içerir; yedek yerine geçmez.\n\nArşivli müşteriler ve iptal kayıtları dahil tüm hesap hareketleri seçeceğiniz konuma kaydedilecektir.</string>
+    <string name="dialog_csv_export_warning_customers_body">CSV şifresizdir ve kişisel/kurumsal veri içerir; yedek yerine geçmez.\n\nAktif ve arşivli tüm müşteriler (ad, telefon, bakiye, arşiv durumu, hesap türü, firma unvanı, vergi dairesi ve vergi no / TC kimlik no dahil) düz metin olarak seçeceğiniz konuma kaydedilecektir.</string>
+    <string name="dialog_csv_export_warning_entries_body">CSV şifresizdir ve kişisel veri içerir; yedek yerine geçmez.\n\nArşivli müşteriler, ödeme türleri ve iptal kayıtları dahil tüm hesap hareketleri düz metin olarak seçeceğiniz konuma kaydedilecektir.</string>
     <string name="action_csv_continue_export">Anladım, Dosya Konumu Seç</string>
 
     <!-- CSV İçe Aktarma Başlangıç ve Yetki Uyarısı -->
@@ -441,4 +443,63 @@
     <string name="error_csv_db_read_failed">Veritabanı kayıtları okunamadığı için işlem durduruldu. Kayıtlarınıza dokunulmadı.</string>
     <string name="error_csv_db_write_failed">İçe aktarma sırasında veritabanı hatası oluştu. Hiçbir kayıt eklenmedi, mevcut verileriniz korundu.</string>
     <string name="error_csv_io_failure">CSV dosyası okunamadı veya yazılamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
+
+    <!-- 1.1.0: Hesap Türü (Şahıs / Firma) -->
+    <string name="field_account_type_label">Hesap Türü</string>
+    <string name="account_type_individual">Şahıs</string>
+    <string name="account_type_company">Firma</string>
+    <string name="field_company_title_label">Firma Unvanı (İsteğe Bağlı)</string>
+    <string name="field_company_title_placeholder">Örn. Yılmaz Gıda Ltd. Şti.</string>
+    <string name="field_tax_office_label">Vergi Dairesi (İsteğe Bağlı)</string>
+    <string name="field_tax_office_placeholder">Örn. Kadıköy</string>
+    <string name="field_tax_number_label">Vergi No / TC Kimlik No (İsteğe Bağlı)</string>
+    <string name="field_tax_number_placeholder">10 veya 11 haneli rakam</string>
+    <string name="warning_tax_number_length">Vergi no 10, TC kimlik no 11 hanelidir. Yine de kaydedebilirsiniz.</string>
+    <string name="detail_company_info_title">Firma Bilgileri</string>
+    <string name="detail_company_title_row">Unvan: %1$s</string>
+    <string name="detail_company_tax_office_row">Vergi Dairesi: %1$s</string>
+    <string name="detail_company_tax_number_row">Vergi / TC No: %1$s</string>
+
+    <!-- 1.1.0: Ödeme Türü -->
+    <string name="field_payment_method_label">Ödeme Türü</string>
+    <string name="payment_method_cash">Nakit</string>
+    <string name="payment_method_card">Kart</string>
+    <string name="payment_method_bank_transfer">Havale/EFT</string>
+    <string name="payment_method_other">Diğer</string>
+    <string name="payment_method_unspecified">Belirtilmedi</string>
+
+    <!-- 1.1.0: Ayarlar — İşletme Adı -->
+    <string name="cd_business_icon">İşletme bilgisi simgesi</string>
+    <string name="settings_business_title">İşletme Bilgisi</string>
+    <string name="settings_business_desc">İsteğe bağlı işletme adınız yalnızca PDF müşteri ekstresinin başlığında görünür ve bu cihazda saklanır.</string>
+    <string name="field_business_name_label">İşletme Adı (İsteğe Bağlı)</string>
+    <string name="field_business_name_placeholder">Örn. Yılmaz Bakkal</string>
+    <string name="action_save_business_name">İşletme Adını Kaydet</string>
+    <string name="settings_business_name_saved_msg">İşletme adı kaydedildi.</string>
+
+    <!-- 1.1.0: PDF Müşteri Ekstresi ve Paylaş / Yazdır -->
+    <string name="cd_statement_icon">Müşteri ekstresi</string>
+    <string name="action_open_statement">Ekstre</string>
+    <string name="dialog_statement_title">Müşteri Hesap Ekstresi (PDF)</string>
+    <string name="statement_period_label">Dönem Seçimi</string>
+    <string name="statement_period_all">Tümü</string>
+    <string name="statement_period_this_month">Bu ay</string>
+    <string name="statement_period_last_3_months">Son 3 ay</string>
+    <string name="statement_period_custom">Tarih aralığı</string>
+    <string name="statement_start_date_label">Başlangıç Tarihi</string>
+    <string name="statement_end_date_label">Bitiş Tarihi</string>
+    <string name="date_picker_statement_start_title">Başlangıç Tarihi Seçin</string>
+    <string name="date_picker_statement_end_title">Bitiş Tarihi Seçin</string>
+    <string name="statement_summary_entries_count">Seçili dönem: %1$s • %2$d hareket</string>
+    <string name="statement_summary_empty_period">Seçili dönemde hareket yok; özet ve güncel bakiye ekstrede yer alır.</string>
+    <string name="statement_disclaimer_preview">Bu belge bilgi amaçlıdır; fatura, irsaliye veya resmi belge yerine geçmez.</string>
+    <string name="action_statement_share">Paylaş</string>
+    <string name="action_statement_print">Yazdır</string>
+    <string name="statement_share_subject">Müşteri Hesap Ekstresi</string>
+    <string name="statement_share_chooser_title">PDF Ekstreyi Paylaş</string>
+    <string name="statement_print_job_name">Veresiye Defteri Müşteri Ekstresi</string>
+    <string name="statement_error_no_share_app">PDF paylaşabilecek bir uygulama bulunamadı.</string>
+    <string name="statement_error_generate_failed">PDF ekstre oluşturulamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
+    <string name="statement_error_print_unavailable">Bu cihazda yazdırma servisi kullanılamıyor.</string>
+    <string name="statement_error_print_failed">Yazdırma işlemi başlatılamadı. Lütfen tekrar deneyin.</string>
 </resources>

@@ -179,6 +179,10 @@ class LegalDocumentNavigationComposeTest {
             name: String,
             phone: String?,
             nowMillis: Long,
+            accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+            companyTitle: String?,
+            taxOffice: String?,
+            taxNumber: String?,
         ): CustomerMutationResult = error("Kullanılmıyor")
 
         override suspend fun updateCustomer(
@@ -186,6 +190,10 @@ class LegalDocumentNavigationComposeTest {
             name: String,
             phone: String?,
             nowMillis: Long,
+            accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+            companyTitle: String?,
+            taxOffice: String?,
+            taxNumber: String?,
         ): CustomerMutationResult = error("Kullanılmıyor")
 
         override suspend fun archiveCustomer(
@@ -213,6 +221,7 @@ class LegalDocumentNavigationComposeTest {
             entryDateMillis: Long,
             note: String?,
             nowMillis: Long,
+            paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): EntryMutationResult = error("Kullanılmıyor")
 
         override suspend fun addPaymentCappedToCurrentDebt(
@@ -221,6 +230,7 @@ class LegalDocumentNavigationComposeTest {
             entryDateMillis: Long,
             note: String?,
             nowMillis: Long,
+            paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): CappedPaymentResult = error("Kullanılmıyor")
 
         override suspend fun addRefund(
@@ -246,6 +256,7 @@ class LegalDocumentNavigationComposeTest {
             newNote: String?,
             reversalNote: String?,
             nowMillis: Long,
+            newPaymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): CorrectionResult = error("Kullanılmıyor")
     }
 }

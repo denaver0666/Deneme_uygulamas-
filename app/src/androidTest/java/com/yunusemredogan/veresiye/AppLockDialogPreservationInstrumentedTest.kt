@@ -223,14 +223,25 @@ private class SingleCustomerFakeRepository(
 
     override suspend fun getCustomerBalanceKurus(customerId: Long): Long = 20_000L
 
-    override suspend fun addCustomer(name: String, phone: String?, nowMillis: Long): CustomerMutationResult =
-        CustomerMutationResult.Success(1L)
+    override suspend fun addCustomer(
+        name: String,
+        phone: String?,
+        nowMillis: Long,
+        accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+        companyTitle: String?,
+        taxOffice: String?,
+        taxNumber: String?,
+    ): CustomerMutationResult = CustomerMutationResult.Success(1L)
 
     override suspend fun updateCustomer(
         customerId: Long,
         name: String,
         phone: String?,
         nowMillis: Long,
+        accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+        companyTitle: String?,
+        taxOffice: String?,
+        taxNumber: String?,
     ): CustomerMutationResult = CustomerMutationResult.Success(customerId)
 
     override suspend fun archiveCustomer(customerId: Long, nowMillis: Long): ArchiveCustomerResult =
@@ -254,26 +265,28 @@ private class SingleCustomerFakeRepository(
         entryDateMillis: Long,
         note: String?,
         nowMillis: Long,
+        paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
     ): EntryMutationResult = EntryMutationResult.Success(11L)
 
     override suspend fun addPaymentCappedToCurrentDebt(
         customerId: Long,
-        enteredAmountKurus: Long,
+        tenderedAmountKurus: Long,
         entryDateMillis: Long,
         note: String?,
         nowMillis: Long,
-    ): CappedPaymentResult = CappedPaymentResult.Success(11L, enteredAmountKurus, 0L)
+        paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
+    ): CappedPaymentResult = CappedPaymentResult.Success(11L, tenderedAmountKurus, 0L)
 
     override suspend fun addRefund(
         customerId: Long,
         amountKurus: Long,
         entryDateMillis: Long,
-        extraNote: String?,
+        note: String?,
         nowMillis: Long,
     ): EntryMutationResult = EntryMutationResult.Success(12L)
 
     override suspend fun reverseEntry(
-        targetEntryId: Long,
+        entryId: Long,
         reasonNote: String?,
         nowMillis: Long,
     ): EntryMutationResult = EntryMutationResult.Success(13L)
@@ -287,5 +300,6 @@ private class SingleCustomerFakeRepository(
         newNote: String?,
         reversalNote: String?,
         nowMillis: Long,
+        newPaymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
     ): CorrectionResult = CorrectionResult.Success(14L, 15L)
 }

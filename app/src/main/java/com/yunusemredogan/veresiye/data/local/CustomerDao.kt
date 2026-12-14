@@ -18,7 +18,13 @@ interface CustomerDao {
     @Query(
         """
         UPDATE customers
-        SET name = :name, phone = :phone, updated_at_millis = :updatedAtMillis
+        SET name = :name,
+            phone = :phone,
+            account_type = :accountType,
+            company_title = :companyTitle,
+            tax_office = :taxOffice,
+            tax_number = :taxNumber,
+            updated_at_millis = :updatedAtMillis
         WHERE id = :customerId
         """,
     )
@@ -26,6 +32,10 @@ interface CustomerDao {
         customerId: Long,
         name: String,
         phone: String?,
+        accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+        companyTitle: String?,
+        taxOffice: String?,
+        taxNumber: String?,
         updatedAtMillis: Long,
     ): Int
 

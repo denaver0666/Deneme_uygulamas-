@@ -1,5 +1,6 @@
 package com.yunusemredogan.veresiye.domain.csv
 
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -36,6 +37,10 @@ data class CsvColumnMapping(
     val phoneColumnIndex: Int?,
     val balanceColumnIndex: Int?,
     val hasHeaderRow: Boolean,
+    val accountTypeColumnIndex: Int? = null,
+    val companyTitleColumnIndex: Int? = null,
+    val taxOfficeColumnIndex: Int? = null,
+    val taxNumberColumnIndex: Int? = null,
 )
 
 data class CsvImportCandidate(
@@ -43,6 +48,10 @@ data class CsvImportCandidate(
     val name: String,
     val phone: String?,
     val balanceKurus: Long,
+    val accountType: AccountType = AccountType.INDIVIDUAL,
+    val companyTitle: String? = null,
+    val taxOffice: String? = null,
+    val taxNumber: String? = null,
 )
 
 enum class CsvSkippedReason {

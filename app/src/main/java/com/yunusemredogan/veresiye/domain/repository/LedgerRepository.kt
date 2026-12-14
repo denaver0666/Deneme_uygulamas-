@@ -1,5 +1,6 @@
 package com.yunusemredogan.veresiye.domain.repository
 
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
@@ -9,6 +10,7 @@ import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
 import kotlinx.coroutines.flow.Flow
 
@@ -30,6 +32,10 @@ interface LedgerRepository {
         name: String,
         phone: String? = null,
         nowMillis: Long = System.currentTimeMillis(),
+        accountType: AccountType = AccountType.INDIVIDUAL,
+        companyTitle: String? = null,
+        taxOffice: String? = null,
+        taxNumber: String? = null,
     ): CustomerMutationResult
 
     suspend fun updateCustomer(
@@ -37,6 +43,10 @@ interface LedgerRepository {
         name: String,
         phone: String? = null,
         nowMillis: Long = System.currentTimeMillis(),
+        accountType: AccountType = AccountType.INDIVIDUAL,
+        companyTitle: String? = null,
+        taxOffice: String? = null,
+        taxNumber: String? = null,
     ): CustomerMutationResult
 
     suspend fun archiveCustomer(
@@ -64,6 +74,7 @@ interface LedgerRepository {
         entryDateMillis: Long,
         note: String? = null,
         nowMillis: Long = System.currentTimeMillis(),
+        paymentMethod: PaymentMethod? = null,
     ): EntryMutationResult
 
     suspend fun addPaymentCappedToCurrentDebt(
@@ -72,6 +83,7 @@ interface LedgerRepository {
         entryDateMillis: Long,
         note: String? = null,
         nowMillis: Long = System.currentTimeMillis(),
+        paymentMethod: PaymentMethod? = null,
     ): CappedPaymentResult
 
     suspend fun addRefund(
@@ -97,5 +109,6 @@ interface LedgerRepository {
         newNote: String? = null,
         reversalNote: String? = null,
         nowMillis: Long = System.currentTimeMillis(),
+        newPaymentMethod: PaymentMethod? = null,
     ): CorrectionResult
 }

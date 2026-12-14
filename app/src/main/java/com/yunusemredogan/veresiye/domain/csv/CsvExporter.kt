@@ -3,15 +3,18 @@ package com.yunusemredogan.veresiye.domain.csv
 import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 
 /**
  * Türkçe Excel uyumlu (UTF-8 BOM, ';' ayraçlı, virgüllü ondalık, CRLF) CSV dışa aktarıcı.
  * - Metin alanları formül enjeksiyonuna karşı etkisizleştirilir.
  * - Sayı sütunları (bakiye, tutar, kayıt no) doğrudan sayı olarak bırakılır.
+ * - Vergi no / TC kimlik no düz metin olarak dışa aktarılır.
  */
 object CsvExporter {
 
@@ -27,11 +30,15 @@ object CsvExporter {
         val ordered = active + archived
 
         val sb = StringBuilder()
-        sb.append("Ad Soyad;Telefon;Bakiye (TL);Durum")
+        sb.append("Ad Soyad;Telefon;Bakiye (TL);Durum;Hesap Türü;Firma Unvanı;Vergi Dairesi;Vergi No")
         sb.append(CsvCodec.CRLF)
 
         for (item in ordered) {
             val customer = item.customer
+            val accountTypeLabel = when (customer.accountType) {
+                AccountType.INDIVIDUAL -> "Şahıs"
+                AccountType.COMPANY -> "Firma"
+            }
             sb.append(CsvCodec.formatTextCell(customer.name))
             sb.append(SEP)
             sb.append(CsvCodec.formatTextCell(customer.phone))
@@ -40,6 +47,14 @@ object CsvExporter {
             sb.append(CsvCodec.formatNumericCell(CsvCodec.formatKurusAsTurkishCsvDecimal(item.balanceKurus)))
             sb.append(SEP)
             sb.append(CsvCodec.formatTextCell(if (customer.isArchived) "Arşivli" else "Aktif"))
+            sb.append(SEP)
+            sb.append(CsvCodec.formatTextCell(accountTypeLabel))
+            sb.append(SEP)
+            sb.append(CsvCodec.formatTextCell(customer.companyTitle))
+            sb.append(SEP)
+            sb.append(CsvCodec.formatTextCell(customer.taxOffice))
+            sb.append(SEP)
+            sb.append(CsvCodec.formatTextCell(customer.taxNumber))
             sb.append(CsvCodec.CRLF)
         }
         return CsvCodec.encodeUtf8WithBom(sb.toString())
@@ -57,7 +72,7 @@ object CsvExporter {
         )
 
         val sb = StringBuilder()
-        sb.append("Kayıt No;Müşteri Adı;Müşteri Durumu;İşlem Türü;Tutar (TL);İşlem Tarihi;Vade Tarihi;Açıklama;İptal Edilen Kayıt No")
+        sb.append("Kayıt No;Müşteri Adı;Müşteri Durumu;İşlem Türü;Tutar (TL);İşlem Tarihi;Vade Tarihi;Açıklama;İptal Edilen Kayıt No;Ödeme Türü")
         sb.append(CsvCodec.CRLF)
 
         for (entry in orderedEntries) {
@@ -77,6 +92,7 @@ object CsvExporter {
             val entryDateText = LedgerDateUtil.formatUtcDateTurkish(entry.entryDateMillis)
             val dueDateText = entry.dueDateMillis?.let { LedgerDateUtil.formatUtcDateTurkish(it) }.orEmpty()
             val reversesText = entry.reversesEntryId?.toString().orEmpty()
+            val paymentMethodLabel = formatPaymentMethodLabel(entry.paymentMethod)
 
             sb.append(CsvCodec.formatNumericCell(entry.id.toString()))
             sb.append(SEP)
@@ -96,6 +112,8 @@ object CsvExporter {
             sb.append(CsvCodec.formatTextCell(entry.note))
             sb.append(SEP)
             sb.append(CsvCodec.formatNumericCell(reversesText))
+            sb.append(SEP)
+            sb.append(CsvCodec.formatTextCell(paymentMethodLabel))
             sb.append(CsvCodec.CRLF)
         }
         return CsvCodec.encodeUtf8WithBom(sb.toString())
@@ -106,5 +124,13 @@ object CsvExporter {
      */
     fun exportImportTemplateCsv(): ByteArray {
         return CsvCodec.encodeUtf8WithBom("Ad Soyad;Telefon;Bakiye (TL)${CsvCodec.CRLF}")
+    }
+
+    private fun formatPaymentMethodLabel(method: PaymentMethod?): String = when (method) {
+        PaymentMethod.CASH -> "Nakit"
+        PaymentMethod.CARD -> "Kart"
+        PaymentMethod.BANK_TRANSFER -> "Havale/EFT"
+        PaymentMethod.OTHER -> "Diğer"
+        null -> ""
     }
 }

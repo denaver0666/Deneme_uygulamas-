@@ -5,7 +5,9 @@ import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.MoneyParseError
 import com.yunusemredogan.veresiye.domain.logic.MoneyParseResult
 import com.yunusemredogan.veresiye.domain.logic.TurkishMoneyParser
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import java.util.Locale
 
 sealed interface SignedBalanceParseResult {
@@ -38,6 +40,18 @@ object CsvImportAnalyzer {
         "bakiye", "bakiye (tl)", "bakiye tl", "devir", "devir bakiyesi", "devir bakiye",
         "borç", "borc", "tutar", "tutar (tl)", "alacak", "balance", "amount",
     )
+    private val ACCOUNT_TYPE_HEADERS = setOf(
+        "hesap türü", "hesap turu", "tür", "tur", "account type",
+    )
+    private val COMPANY_TITLE_HEADERS = setOf(
+        "firma unvanı", "firma unvani", "firma ünvanı", "şirket unvanı", "sirket unvani", "company title",
+    )
+    private val TAX_OFFICE_HEADERS = setOf(
+        "vergi dairesi", "tax office",
+    )
+    private val TAX_NUMBER_HEADERS = setOf(
+        "vergi no", "vergi numarası", "vergi numarasi", "vergi no / tc kimlik no", "vkn", "tckn", "tax number",
+    )
 
     // Uygulamanın kendi hareket listesi dışa aktarımını tanımlayan zorunlu başlık imzası
     private val LEDGER_EXPORT_REQUIRED_HEADERS = setOf(
@@ -63,29 +77,46 @@ object CsvImportAnalyzer {
         var matchedNameIdx: Int? = null
         var matchedPhoneIdx: Int? = null
         var matchedBalanceIdx: Int? = null
+        var matchedAccountTypeIdx: Int? = null
+        var matchedCompanyTitleIdx: Int? = null
+        var matchedTaxOfficeIdx: Int? = null
+        var matchedTaxNumberIdx: Int? = null
 
         normalizedFirst.forEachIndexed { index, header ->
-            if (matchedNameIdx == null && header in NAME_HEADERS) {
-                matchedNameIdx = index
-            } else if (matchedPhoneIdx == null && header in PHONE_HEADERS) {
-                matchedPhoneIdx = index
-            } else if (matchedBalanceIdx == null && header in BALANCE_HEADERS) {
-                matchedBalanceIdx = index
+            when {
+                matchedNameIdx == null && header in NAME_HEADERS -> matchedNameIdx = index
+                matchedPhoneIdx == null && header in PHONE_HEADERS -> matchedPhoneIdx = index
+                matchedBalanceIdx == null && header in BALANCE_HEADERS -> matchedBalanceIdx = index
+                matchedAccountTypeIdx == null && header in ACCOUNT_TYPE_HEADERS -> matchedAccountTypeIdx = index
+                matchedCompanyTitleIdx == null && header in COMPANY_TITLE_HEADERS -> matchedCompanyTitleIdx = index
+                matchedTaxOfficeIdx == null && header in TAX_OFFICE_HEADERS -> matchedTaxOfficeIdx = index
+                matchedTaxNumberIdx == null && header in TAX_NUMBER_HEADERS -> matchedTaxNumberIdx = index
             }
         }
 
-        val hasHeaderRow = matchedNameIdx != null || matchedPhoneIdx != null || matchedBalanceIdx != null
+        val hasHeaderRow = matchedNameIdx != null ||
+            matchedPhoneIdx != null ||
+            matchedBalanceIdx != null ||
+            matchedAccountTypeIdx != null ||
+            matchedCompanyTitleIdx != null ||
+            matchedTaxOfficeIdx != null ||
+            matchedTaxNumberIdx != null
         val colCount = table.maxColumnCount.coerceAtLeast(1)
 
         val nameCol = matchedNameIdx ?: 0
         val phoneCol = matchedPhoneIdx ?: if (!hasHeaderRow && colCount >= 2 && nameCol != 1) 1 else null
         val balanceCol = matchedBalanceIdx ?: if (!hasHeaderRow && colCount >= 3 && nameCol != 2 && phoneCol != 2) 2 else null
 
+        val usedIndices = setOfNotNull(nameCol, phoneCol, balanceCol)
         return CsvColumnMapping(
             nameColumnIndex = nameCol.coerceIn(0, colCount - 1),
             phoneColumnIndex = phoneCol?.takeIf { it in 0 until colCount && it != nameCol },
             balanceColumnIndex = balanceCol?.takeIf { it in 0 until colCount && it != nameCol && it != phoneCol },
             hasHeaderRow = hasHeaderRow,
+            accountTypeColumnIndex = matchedAccountTypeIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
+            companyTitleColumnIndex = matchedCompanyTitleIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
+            taxOfficeColumnIndex = matchedTaxOfficeIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
+            taxNumberColumnIndex = matchedTaxNumberIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
         )
     }
 
@@ -235,12 +266,55 @@ object CsvImportAnalyzer {
                 continue
             }
 
+            val rawAccountType = mapping.accountTypeColumnIndex
+                ?.let { row.getOrNull(it) }
+                ?.let { CsvCodec.unescapeImportedFormulaPrefix(it) }
+                ?.trim()
+                ?.lowercase(TURKISH_LOCALE)
+            val parsedAccountType = when (rawAccountType) {
+                "firma", "company", "şirket", "sirket", "kurumsal" -> AccountType.COMPANY
+                else -> AccountType.INDIVIDUAL
+            }
+            val parsedCompanyTitle = if (parsedAccountType == AccountType.COMPANY) {
+                mapping.companyTitleColumnIndex
+                    ?.let { row.getOrNull(it) }
+                    ?.let { CsvCodec.unescapeImportedFormulaPrefix(it) }
+                    ?.trim()
+                    ?.take(120)
+                    ?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            val parsedTaxOffice = if (parsedAccountType == AccountType.COMPANY) {
+                mapping.taxOfficeColumnIndex
+                    ?.let { row.getOrNull(it) }
+                    ?.let { CsvCodec.unescapeImportedFormulaPrefix(it) }
+                    ?.trim()
+                    ?.take(80)
+                    ?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            val parsedTaxNumber = if (parsedAccountType == AccountType.COMPANY) {
+                mapping.taxNumberColumnIndex
+                    ?.let { row.getOrNull(it) }
+                    ?.let { CsvCodec.unescapeImportedFormulaPrefix(it) }
+                    ?.let { TaxNumberValidator.sanitizeDigits(it) }
+                    ?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+
             toImport.add(
                 CsvImportCandidate(
                     sourceLineNumber = lineNumber,
                     name = cleanName,
                     phone = cleanPhone,
                     balanceKurus = balanceKurus,
+                    accountType = parsedAccountType,
+                    companyTitle = parsedCompanyTitle,
+                    taxOffice = parsedTaxOffice,
+                    taxNumber = parsedTaxNumber,
                 ),
             )
         }

@@ -7,6 +7,7 @@ import com.yunusemredogan.veresiye.domain.logic.DateValidationError
 import com.yunusemredogan.veresiye.domain.logic.DateValidationResult
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
@@ -16,6 +17,8 @@ import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
+import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.ValidationReason
 import com.yunusemredogan.veresiye.domain.backup.BackupCryptoResult
@@ -72,10 +75,15 @@ class LocalLedgerRepository(
         name: String,
         phone: String?,
         nowMillis: Long,
+        accountType: AccountType,
+        companyTitle: String?,
+        taxOffice: String?,
+        taxNumber: String?,
     ): CustomerMutationResult {
         val cleanName = BalanceCalculator.normalizeCustomerName(name)
             ?: return CustomerMutationResult.ValidationError(ValidationReason.CUSTOMER_NAME_BLANK)
         val cleanPhone = BalanceCalculator.normalizePhone(phone)
+        val normalizedCompany = normalizeCompanyFields(accountType, companyTitle, taxOffice, taxNumber)
 
         val newId = database.withTransaction {
             customerDao.insertCustomer(
@@ -85,6 +93,10 @@ class LocalLedgerRepository(
                     isArchived = false,
                     createdAtMillis = nowMillis,
                     updatedAtMillis = nowMillis,
+                    accountType = accountType,
+                    companyTitle = normalizedCompany.companyTitle,
+                    taxOffice = normalizedCompany.taxOffice,
+                    taxNumber = normalizedCompany.taxNumber,
                 ),
             )
         }
@@ -96,10 +108,15 @@ class LocalLedgerRepository(
         name: String,
         phone: String?,
         nowMillis: Long,
+        accountType: AccountType,
+        companyTitle: String?,
+        taxOffice: String?,
+        taxNumber: String?,
     ): CustomerMutationResult {
         val cleanName = BalanceCalculator.normalizeCustomerName(name)
             ?: return CustomerMutationResult.ValidationError(ValidationReason.CUSTOMER_NAME_BLANK)
         val cleanPhone = BalanceCalculator.normalizePhone(phone)
+        val normalizedCompany = normalizeCompanyFields(accountType, companyTitle, taxOffice, taxNumber)
 
         return database.withTransaction {
             val existing = customerDao.getCustomerById(customerId)
@@ -108,6 +125,10 @@ class LocalLedgerRepository(
                 customerId = existing.id,
                 name = cleanName,
                 phone = cleanPhone,
+                accountType = accountType,
+                companyTitle = normalizedCompany.companyTitle,
+                taxOffice = normalizedCompany.taxOffice,
+                taxNumber = normalizedCompany.taxNumber,
                 updatedAtMillis = nowMillis,
             )
             CustomerMutationResult.Success(existing.id)
@@ -178,6 +199,7 @@ class LocalLedgerRepository(
             dueDateMillis = dueDateMillis,
             note = note,
             nowMillis = nowMillis,
+            paymentMethod = null,
         )
     }
 
@@ -187,6 +209,7 @@ class LocalLedgerRepository(
         entryDateMillis: Long,
         note: String?,
         nowMillis: Long,
+        paymentMethod: PaymentMethod?,
     ): EntryMutationResult {
         return addPrimaryEntry(
             customerId = customerId,
@@ -196,6 +219,7 @@ class LocalLedgerRepository(
             dueDateMillis = null,
             note = note,
             nowMillis = nowMillis,
+            paymentMethod = paymentMethod,
         )
     }
 
@@ -205,6 +229,7 @@ class LocalLedgerRepository(
         entryDateMillis: Long,
         note: String?,
         nowMillis: Long,
+        paymentMethod: PaymentMethod?,
     ): CappedPaymentResult {
         if (!BalanceCalculator.isPositiveAmountKurus(tenderedAmountKurus)) {
             return CappedPaymentResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
@@ -261,6 +286,7 @@ class LocalLedgerRepository(
                     note = cleanNote,
                     reversesEntryId = null,
                     createdAtMillis = nowMillis,
+                    paymentMethod = paymentMethod,
                 ),
             )
 
@@ -354,6 +380,7 @@ class LocalLedgerRepository(
         dueDateMillis: Long?,
         note: String?,
         nowMillis: Long,
+        paymentMethod: PaymentMethod?,
     ): EntryMutationResult {
         if (!BalanceCalculator.isPositiveAmountKurus(amountKurus)) {
             return EntryMutationResult.ValidationError(ValidationReason.AMOUNT_MUST_BE_POSITIVE)
@@ -382,6 +409,7 @@ class LocalLedgerRepository(
         val normalizedDueDate = effectiveDueDate?.let { LedgerDateUtil.normalizePickerUtcMillis(it) }
         val signedAmount = BalanceCalculator.computeSignedAmountKurus(entryType, amountKurus)
         val cleanNote = BalanceCalculator.normalizeNote(note)
+        val effectivePaymentMethod = if (entryType == LedgerEntryType.PAYMENT) paymentMethod else null
 
         return database.withTransaction {
             val customer = customerDao.getCustomerById(customerId)
@@ -400,6 +428,7 @@ class LocalLedgerRepository(
                     note = cleanNote,
                     reversesEntryId = null,
                     createdAtMillis = nowMillis,
+                    paymentMethod = effectivePaymentMethod,
                 ),
             )
             EntryMutationResult.Success(insertedId)
@@ -449,6 +478,7 @@ class LocalLedgerRepository(
                         note = cleanReason,
                         reversesEntryId = original.id,
                         createdAtMillis = nowMillis,
+                        paymentMethod = original.paymentMethod,
                     ),
                 )
                 EntryMutationResult.Success(reversalId)
@@ -467,6 +497,7 @@ class LocalLedgerRepository(
         newNote: String?,
         reversalNote: String?,
         nowMillis: Long,
+        newPaymentMethod: PaymentMethod?,
     ): CorrectionResult {
         if (newEntryType == LedgerEntryType.REVERSAL) {
             return CorrectionResult.ValidationError(ValidationReason.INVALID_CORRECTION_TYPE)
@@ -536,9 +567,15 @@ class LocalLedgerRepository(
                         note = cleanReversalNote,
                         reversesEntryId = original.id,
                         createdAtMillis = nowMillis,
+                        paymentMethod = original.paymentMethod,
                     ),
                 )
 
+                val effectiveNewPaymentMethod = if (newEntryType == LedgerEntryType.PAYMENT) {
+                    newPaymentMethod ?: original.paymentMethod
+                } else {
+                    null
+                }
                 val newEntryId = ledgerEntryDao.insertEntry(
                     LedgerEntryEntity(
                         customerId = original.customerId,
@@ -549,6 +586,7 @@ class LocalLedgerRepository(
                         note = cleanNewNote,
                         reversesEntryId = null,
                         createdAtMillis = nowMillis,
+                        paymentMethod = effectiveNewPaymentMethod,
                     ),
                 )
 
@@ -611,6 +649,12 @@ class LocalLedgerRepository(
         val customerEntities = payload.customers
             .sortedBy { it.id }
             .map { customer ->
+                val normalizedCompany = normalizeCompanyFields(
+                    accountType = customer.accountType,
+                    companyTitle = customer.companyTitle,
+                    taxOffice = customer.taxOffice,
+                    taxNumber = customer.taxNumber,
+                )
                 CustomerEntity(
                     id = customer.id,
                     name = customer.name,
@@ -618,6 +662,10 @@ class LocalLedgerRepository(
                     isArchived = customer.isArchived,
                     createdAtMillis = customer.createdAtMillis,
                     updatedAtMillis = customer.updatedAtMillis,
+                    accountType = customer.accountType,
+                    companyTitle = normalizedCompany.companyTitle,
+                    taxOffice = normalizedCompany.taxOffice,
+                    taxNumber = normalizedCompany.taxNumber,
                 )
             }
 
@@ -715,6 +763,12 @@ class LocalLedgerRepository(
                     ?: throw IllegalArgumentException("Boş müşteri adı içe aktarılamaz.")
                 val cleanPhone = BalanceCalculator.normalizePhone(candidate.phone)
 
+                val normalizedCompany = normalizeCompanyFields(
+                    accountType = candidate.accountType,
+                    companyTitle = candidate.companyTitle,
+                    taxOffice = candidate.taxOffice,
+                    taxNumber = candidate.taxNumber,
+                )
                 val newCustomerId = customerDao.insertCustomer(
                     CustomerEntity(
                         name = cleanName,
@@ -722,6 +776,10 @@ class LocalLedgerRepository(
                         isArchived = false,
                         createdAtMillis = nowMillis,
                         updatedAtMillis = nowMillis,
+                        accountType = candidate.accountType,
+                        companyTitle = normalizedCompany.companyTitle,
+                        taxOffice = normalizedCompany.taxOffice,
+                        taxNumber = normalizedCompany.taxNumber,
                     ),
                 )
 
@@ -737,6 +795,7 @@ class LocalLedgerRepository(
                             note = CsvImportAnalyzer.DEVIR_NOTE,
                             reversesEntryId = null,
                             createdAtMillis = nowMillis,
+                            paymentMethod = null,
                         ),
                     )
                 } else if (balance < 0L) {
@@ -750,6 +809,7 @@ class LocalLedgerRepository(
                             note = CsvImportAnalyzer.DEVIR_NOTE,
                             reversesEntryId = null,
                             createdAtMillis = nowMillis,
+                            paymentMethod = null,
                         ),
                     )
                 }
@@ -758,6 +818,28 @@ class LocalLedgerRepository(
             beforeCommitHook()
             addedCount
         }
+    }
+
+    private data class NormalizedCompanyFields(
+        val companyTitle: String?,
+        val taxOffice: String?,
+        val taxNumber: String?,
+    )
+
+    private fun normalizeCompanyFields(
+        accountType: AccountType,
+        companyTitle: String?,
+        taxOffice: String?,
+        taxNumber: String?,
+    ): NormalizedCompanyFields {
+        if (accountType != AccountType.COMPANY) {
+            return NormalizedCompanyFields(null, null, null)
+        }
+        return NormalizedCompanyFields(
+            companyTitle = companyTitle?.trim()?.take(MAX_COMPANY_TITLE_LENGTH)?.takeIf { it.isNotEmpty() },
+            taxOffice = taxOffice?.trim()?.take(MAX_TAX_OFFICE_LENGTH)?.takeIf { it.isNotEmpty() },
+            taxNumber = taxNumber?.let { TaxNumberValidator.sanitizeDigits(it) }?.takeIf { it.isNotEmpty() },
+        )
     }
 
     private fun LedgerEntry.toEntity(): LedgerEntryEntity = LedgerEntryEntity(
@@ -770,5 +852,11 @@ class LocalLedgerRepository(
         note = note,
         reversesEntryId = reversesEntryId,
         createdAtMillis = createdAtMillis,
+        paymentMethod = paymentMethod,
     )
+
+    companion object {
+        private const val MAX_COMPANY_TITLE_LENGTH = 120
+        private const val MAX_TAX_OFFICE_LENGTH = 80
+    }
 }

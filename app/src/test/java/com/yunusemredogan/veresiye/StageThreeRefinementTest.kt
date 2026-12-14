@@ -412,10 +412,25 @@ class StageThreeRefinementTest {
             name: String,
             phone: String?,
             nowMillis: Long,
+            accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+            companyTitle: String?,
+            taxOffice: String?,
+            taxNumber: String?,
         ): CustomerMutationResult {
             failIfConfigured()
             val id = nextId++
-            customersFlow.value = customersFlow.value + Customer(id, name, phone, false, nowMillis, nowMillis)
+            customersFlow.value = customersFlow.value + Customer(
+                id = id,
+                name = name,
+                phone = phone,
+                isArchived = false,
+                createdAtMillis = nowMillis,
+                updatedAtMillis = nowMillis,
+                accountType = accountType,
+                companyTitle = companyTitle,
+                taxOffice = taxOffice,
+                taxNumber = taxNumber,
+            )
             return CustomerMutationResult.Success(id)
         }
 
@@ -424,10 +439,26 @@ class StageThreeRefinementTest {
             name: String,
             phone: String?,
             nowMillis: Long,
+            accountType: com.yunusemredogan.veresiye.domain.model.AccountType,
+            companyTitle: String?,
+            taxOffice: String?,
+            taxNumber: String?,
         ): CustomerMutationResult {
             failIfConfigured()
             customersFlow.value = customersFlow.value.map {
-                if (it.id == customerId) it.copy(name = name, phone = phone, updatedAtMillis = nowMillis) else it
+                if (it.id == customerId) {
+                    it.copy(
+                        name = name,
+                        phone = phone,
+                        accountType = accountType,
+                        companyTitle = companyTitle,
+                        taxOffice = taxOffice,
+                        taxNumber = taxNumber,
+                        updatedAtMillis = nowMillis,
+                    )
+                } else {
+                    it
+                }
             }
             return CustomerMutationResult.Success(customerId)
         }
@@ -464,11 +495,21 @@ class StageThreeRefinementTest {
             entryDateMillis: Long,
             note: String?,
             nowMillis: Long,
+            paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): EntryMutationResult {
             failIfConfigured()
             val id = nextId++
             entriesFlow.value = entriesFlow.value + LedgerEntry(
-                id, customerId, LedgerEntryType.PAYMENT, -amountKurus, entryDateMillis, null, note, null, nowMillis,
+                id = id,
+                customerId = customerId,
+                entryType = LedgerEntryType.PAYMENT,
+                signedAmountKurus = -amountKurus,
+                entryDateMillis = entryDateMillis,
+                dueDateMillis = null,
+                note = note,
+                reversesEntryId = null,
+                createdAtMillis = nowMillis,
+                paymentMethod = paymentMethod,
             )
             return EntryMutationResult.Success(id)
         }
@@ -479,6 +520,7 @@ class StageThreeRefinementTest {
             entryDateMillis: Long,
             note: String?,
             nowMillis: Long,
+            paymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): CappedPaymentResult {
             failIfConfigured()
             val currentBalance = getCustomerBalanceKurus(customerId)
@@ -489,7 +531,16 @@ class StageThreeRefinementTest {
             lastCappedChangeKurus = change
             val id = nextId++
             entriesFlow.value = entriesFlow.value + LedgerEntry(
-                id, customerId, LedgerEntryType.PAYMENT, -recorded, entryDateMillis, null, note, null, nowMillis,
+                id = id,
+                customerId = customerId,
+                entryType = LedgerEntryType.PAYMENT,
+                signedAmountKurus = -recorded,
+                entryDateMillis = entryDateMillis,
+                dueDateMillis = null,
+                note = note,
+                reversesEntryId = null,
+                createdAtMillis = nowMillis,
+                paymentMethod = paymentMethod,
             )
             return CappedPaymentResult.Success(id, recorded, change)
         }
@@ -539,6 +590,7 @@ class StageThreeRefinementTest {
             newNote: String?,
             reversalNote: String?,
             nowMillis: Long,
+            newPaymentMethod: com.yunusemredogan.veresiye.domain.model.PaymentMethod?,
         ): CorrectionResult {
             failIfConfigured()
             return CorrectionResult.Success(nextId++, nextId++)

@@ -1,5 +1,58 @@
 package com.yunusemredogan.veresiye.domain.model
 
+enum class AccountType {
+    INDIVIDUAL,
+    COMPANY,
+    ;
+
+    companion object {
+        fun fromStorageOrDefault(raw: String?): AccountType {
+            if (raw.isNullOrBlank()) return INDIVIDUAL
+            return entries.firstOrNull { it.name == raw.trim().uppercase() } ?: INDIVIDUAL
+        }
+
+        fun fromStorageStrictOrNull(raw: String?): AccountType? {
+            if (raw.isNullOrBlank()) return null
+            return entries.firstOrNull { it.name == raw.trim().uppercase() }
+        }
+    }
+}
+
+enum class PaymentMethod {
+    CASH,
+    CARD,
+    BANK_TRANSFER,
+    OTHER,
+    ;
+
+    companion object {
+        fun fromStorageOrNull(raw: String?): PaymentMethod? {
+            if (raw.isNullOrBlank()) return null
+            return entries.firstOrNull { it.name == raw.trim().uppercase() }
+        }
+    }
+}
+
+object TaxNumberValidator {
+    const val MAX_DIGITS = 11
+    const val TAX_ID_LENGTH = 10
+    const val NATIONAL_ID_LENGTH = 11
+
+    fun sanitizeDigits(raw: String): String = buildString(raw.length.coerceAtMost(MAX_DIGITS)) {
+        for (ch in raw) {
+            if (ch in '0'..'9') {
+                append(ch)
+                if (length >= MAX_DIGITS) break
+            }
+        }
+    }
+
+    fun shouldShowLengthWarning(rawOrSanitized: String): Boolean {
+        val digits = sanitizeDigits(rawOrSanitized)
+        return digits.isNotEmpty() && digits.length != TAX_ID_LENGTH && digits.length != NATIONAL_ID_LENGTH
+    }
+}
+
 data class Customer(
     val id: Long,
     val name: String,
@@ -7,6 +60,10 @@ data class Customer(
     val isArchived: Boolean,
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
+    val accountType: AccountType = AccountType.INDIVIDUAL,
+    val companyTitle: String? = null,
+    val taxOffice: String? = null,
+    val taxNumber: String? = null,
 )
 
 enum class LedgerEntryType {
@@ -25,6 +82,7 @@ data class LedgerEntry(
     val note: String?,
     val reversesEntryId: Long?,
     val createdAtMillis: Long,
+    val paymentMethod: PaymentMethod? = null,
 )
 
 data class CustomerWithBalance(

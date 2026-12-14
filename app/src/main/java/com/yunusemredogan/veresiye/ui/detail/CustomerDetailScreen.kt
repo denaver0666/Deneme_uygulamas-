@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,10 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.CurrencyLira
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Undo
@@ -62,12 +66,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.data.statement.StatementActionResult
+import com.yunusemredogan.veresiye.data.statement.StatementShareAndPrintManager
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
+import com.yunusemredogan.veresiye.domain.statement.StatementCalculator
+import com.yunusemredogan.veresiye.domain.statement.StatementPeriodType
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialog
 import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningDialog
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
@@ -79,6 +89,7 @@ import kotlin.math.abs
 fun CustomerDetailScreen(
     uiState: CustomerDetailUiState,
     todayUtcMidnightMillis: Long,
+    businessName: String = "",
     onNavigateBack: () -> Unit,
     onOpenAddDebt: () -> Unit,
     onOpenAddPayment: () -> Unit,
@@ -88,6 +99,7 @@ fun CustomerDetailScreen(
     onOpenEditCustomer: () -> Unit,
     onRequestArchiveToggle: () -> Unit,
     onEntryTypeChange: (LedgerEntryType) -> Unit,
+    onPaymentMethodChange: (PaymentMethod) -> Unit = {},
     onAmountChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onCorrectionReasonChange: (String) -> Unit,
@@ -108,12 +120,26 @@ fun CustomerDetailScreen(
     onConfirmReversal: () -> Unit,
     onEditCustomerNameChange: (String) -> Unit,
     onEditCustomerPhoneChange: (String) -> Unit,
+    onEditCustomerAccountTypeChange: (AccountType) -> Unit = {},
+    onEditCustomerCompanyTitleChange: (String) -> Unit = {},
+    onEditCustomerTaxOfficeChange: (String) -> Unit = {},
+    onEditCustomerTaxNumberChange: (String) -> Unit = {},
     onDismissEditCustomerDialog: () -> Unit,
     onSaveCustomerEdit: () -> Unit,
     onDismissDuplicateEditWarning: () -> Unit,
     onConfirmDuplicateEdit: () -> Unit,
     onDismissArchiveDialog: () -> Unit,
     onConfirmArchiveToggle: () -> Unit,
+    onOpenStatementDialog: () -> Unit = {},
+    onDismissStatementDialog: () -> Unit = {},
+    onStatementPeriodTypeSelected: (StatementPeriodType) -> Unit = {},
+    onOpenStatementStartDatePicker: () -> Unit = {},
+    onDismissStatementStartDatePicker: () -> Unit = {},
+    onStatementStartDateSelected: (Long) -> Unit = {},
+    onOpenStatementEndDatePicker: () -> Unit = {},
+    onDismissStatementEndDatePicker: () -> Unit = {},
+    onStatementEndDateSelected: (Long) -> Unit = {},
+    onStatementError: (Int) -> Unit = {},
     onSnackbarShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -258,6 +284,7 @@ fun CustomerDetailScreen(
                     onOpenAddDebt = onOpenAddDebt,
                     onOpenAddPayment = onOpenAddPayment,
                     onOpenAddRefund = onOpenAddRefund,
+                    onOpenStatement = onOpenStatementDialog,
                     onRequestUnarchive = onRequestArchiveToggle,
                     onOpenReversal = onOpenReversal,
                     onOpenCorrectEntry = onOpenCorrectEntry,
@@ -272,6 +299,7 @@ fun CustomerDetailScreen(
             state = entryDialog,
             todayUtcMidnightMillis = todayUtcMidnightMillis,
             onEntryTypeChange = onEntryTypeChange,
+            onPaymentMethodChange = onPaymentMethodChange,
             onAmountChange = onAmountChange,
             onNoteChange = onNoteChange,
             onCorrectionReasonChange = onCorrectionReasonChange,
@@ -314,6 +342,10 @@ fun CustomerDetailScreen(
             state = editCustomerDialog,
             onNameChange = onEditCustomerNameChange,
             onPhoneChange = onEditCustomerPhoneChange,
+            onAccountTypeChange = onEditCustomerAccountTypeChange,
+            onCompanyTitleChange = onEditCustomerCompanyTitleChange,
+            onTaxOfficeChange = onEditCustomerTaxOfficeChange,
+            onTaxNumberChange = onEditCustomerTaxNumberChange,
             onDismiss = onDismissEditCustomerDialog,
             onSave = onSaveCustomerEdit,
         )
@@ -336,6 +368,55 @@ fun CustomerDetailScreen(
             onConfirm = onConfirmArchiveToggle,
         )
     }
+
+    val statementDialog = uiState.statementDialog
+    if (!isAppLocked && statementDialog != null && customer != null) {
+        val statementPreview = remember(
+            customer,
+            uiState.entries,
+            statementDialog.periodType,
+            statementDialog.customStartUtcMillis,
+            statementDialog.customEndUtcMillis,
+            todayUtcMidnightMillis,
+            businessName,
+        ) {
+            StatementCalculator.calculateStatement(
+                customer = customer,
+                entries = uiState.entries,
+                periodType = statementDialog.periodType,
+                generatedAtUtcMidnightMillis = todayUtcMidnightMillis,
+                businessName = businessName,
+                customStartUtcMidnightMillis = statementDialog.customStartUtcMillis,
+                customEndUtcMidnightMillis = statementDialog.customEndUtcMillis,
+            )
+        }
+        StatementExportDialog(
+            state = statementDialog,
+            todayUtcMidnightMillis = todayUtcMidnightMillis,
+            periodLabel = statementPreview.periodLabel,
+            matchingEntryCount = statementPreview.lines.size,
+            onPeriodTypeSelected = onStatementPeriodTypeSelected,
+            onOpenStartDatePicker = onOpenStatementStartDatePicker,
+            onDismissStartDatePicker = onDismissStatementStartDatePicker,
+            onStartDateSelected = onStatementStartDateSelected,
+            onOpenEndDatePicker = onOpenStatementEndDatePicker,
+            onDismissEndDatePicker = onDismissStatementEndDatePicker,
+            onEndDateSelected = onStatementEndDateSelected,
+            onSharePdf = {
+                when (val result = StatementShareAndPrintManager.shareStatementPdf(context, statementPreview)) {
+                    StatementActionResult.Success -> onDismissStatementDialog()
+                    is StatementActionResult.Error -> onStatementError(result.messageRes)
+                }
+            },
+            onPrintPdf = {
+                when (val result = StatementShareAndPrintManager.printStatementPdf(context, statementPreview)) {
+                    StatementActionResult.Success -> onDismissStatementDialog()
+                    is StatementActionResult.Error -> onStatementError(result.messageRes)
+                }
+            },
+            onDismiss = onDismissStatementDialog,
+        )
+    }
 }
 
 @Composable
@@ -347,11 +428,17 @@ private fun CustomerDetailContent(
     onOpenAddDebt: () -> Unit,
     onOpenAddPayment: () -> Unit,
     onOpenAddRefund: () -> Unit,
+    onOpenStatement: () -> Unit,
     onRequestUnarchive: () -> Unit,
     onOpenReversal: (LedgerEntry) -> Unit,
     onOpenCorrectEntry: (LedgerEntry) -> Unit,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
+    val hasCompanyDetails = customer.accountType == AccountType.COMPANY && (
+        !customer.companyTitle.isNullOrBlank() ||
+            !customer.taxOffice.isNullOrBlank() ||
+            !customer.taxNumber.isNullOrBlank()
+        )
 
     LazyColumn(
         modifier = Modifier
@@ -365,7 +452,14 @@ private fun CustomerDetailContent(
             CustomerBalanceCard(
                 balanceKurus = balanceKurus,
                 isArchived = customer.isArchived,
+                isCompany = customer.accountType == AccountType.COMPANY,
             )
+        }
+
+        if (hasCompanyDetails) {
+            item(key = "company_info_card") {
+                CompanyInfoCard(customer = customer)
+            }
         }
 
         if (customer.isArchived) {
@@ -502,6 +596,28 @@ private fun CustomerDetailContent(
             }
         }
 
+        item(key = "statement_action") {
+            OutlinedButton(
+                onClick = onOpenStatement,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("detail_open_statement_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PictureAsPdf,
+                    contentDescription = stringResource(R.string.cd_statement_icon),
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.action_open_statement),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+
         item(key = "history_header") {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -578,9 +694,71 @@ private fun CustomerDetailContent(
 }
 
 @Composable
+private fun CompanyInfoCard(
+    customer: Customer,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("detail_company_info_card"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Business,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.detail_company_info_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (!customer.companyTitle.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.detail_company_title_row, customer.companyTitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (!customer.taxOffice.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.detail_company_tax_office_row, customer.taxOffice),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!customer.taxNumber.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.detail_company_tax_number_row, customer.taxNumber),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CustomerBalanceCard(
     balanceKurus: Long,
     isArchived: Boolean,
+    isCompany: Boolean,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
     val containerColor = when {
@@ -628,17 +806,36 @@ private fun CustomerBalanceCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = contentColor,
                 )
-                if (isArchived) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.badge_archived),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isCompany) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.testTag("detail_company_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.badge_company),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (isArchived) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.badge_archived),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -660,6 +857,7 @@ private fun CustomerBalanceCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LedgerEntryCard(
     entry: LedgerEntry,
@@ -677,6 +875,23 @@ private fun LedgerEntryCard(
         entry.entryType == LedgerEntryType.DEBT -> R.string.entry_type_debt
         entry.entryType == LedgerEntryType.PAYMENT -> R.string.entry_type_payment
         else -> R.string.entry_type_reversal
+    }
+
+    val paymentMethodLabelRes: Int? = when {
+        entry.entryType == LedgerEntryType.PAYMENT -> when (entry.paymentMethod) {
+            PaymentMethod.CASH -> R.string.payment_method_cash
+            PaymentMethod.CARD -> R.string.payment_method_card
+            PaymentMethod.BANK_TRANSFER -> R.string.payment_method_bank_transfer
+            PaymentMethod.OTHER -> R.string.payment_method_other
+            null -> R.string.payment_method_unspecified
+        }
+        entry.entryType == LedgerEntryType.REVERSAL && entry.paymentMethod != null -> when (entry.paymentMethod) {
+            PaymentMethod.CASH -> R.string.payment_method_cash
+            PaymentMethod.CARD -> R.string.payment_method_card
+            PaymentMethod.BANK_TRANSFER -> R.string.payment_method_bank_transfer
+            PaymentMethod.OTHER -> R.string.payment_method_other
+        }
+        else -> null
     }
 
     val badgeContainerColor = when {
@@ -722,11 +937,14 @@ private fun LedgerEntryCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -738,6 +956,21 @@ private fun LedgerEntryCard(
                             color = badgeTextColor,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
+                    }
+
+                    if (paymentMethodLabelRes != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.testTag("entry_payment_method_badge_${entry.id}"),
+                        ) {
+                            Text(
+                                text = stringResource(paymentMethodLabelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
                     }
 
                     if (isReversed) {

@@ -17,6 +17,7 @@ import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
 import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
 import com.yunusemredogan.veresiye.domain.logic.TurkishMoneyParser
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
@@ -25,9 +26,13 @@ import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
 import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
+import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import com.yunusemredogan.veresiye.domain.model.UnarchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.ValidationReason
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
+import com.yunusemredogan.veresiye.domain.statement.StatementCalculator
+import com.yunusemredogan.veresiye.domain.statement.StatementPeriodType
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialogState
 import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningState
 import kotlinx.coroutines.CoroutineStart
@@ -52,6 +57,7 @@ sealed interface EntryFormMode {
 data class EntryFormDialogState(
     val mode: EntryFormMode,
     val entryType: LedgerEntryType,
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     val amountInput: String = "",
     val entryDateUtcMillis: Long,
     val dueDateUtcMillis: Long? = null,
@@ -71,6 +77,7 @@ data class OverpaymentDialogState(
     val currentDebtKurus: Long,
     val entryDateUtcMillis: Long,
     val note: String,
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     @StringRes val submitErrorRes: Int? = null,
     val isSubmitting: Boolean = false,
 ) {
@@ -112,6 +119,7 @@ data class CustomerDetailUiState(
     val editCustomerDialog: CustomerFormDialogState? = null,
     val duplicateEditWarning: DuplicateCustomerWarningState? = null,
     val archiveDialog: ArchiveDialogState? = null,
+    val statementDialog: StatementExportDialogState? = null,
     val snackbarMessage: DetailSnackbarMessage? = null,
 )
 
@@ -122,6 +130,7 @@ private data class CustomerDetailDialogs(
     val editCustomerDialog: CustomerFormDialogState? = null,
     val duplicateEditWarning: DuplicateCustomerWarningState? = null,
     val archiveDialog: ArchiveDialogState? = null,
+    val statementDialog: StatementExportDialogState? = null,
     val snackbarMessage: DetailSnackbarMessage? = null,
 )
 
@@ -165,6 +174,7 @@ class CustomerDetailViewModel(
             editCustomerDialog = dialogState.editCustomerDialog,
             duplicateEditWarning = dialogState.duplicateEditWarning,
             archiveDialog = dialogState.archiveDialog,
+            statementDialog = dialogState.statementDialog,
             snackbarMessage = dialogState.snackbarMessage,
         )
     }.stateIn(
@@ -241,6 +251,7 @@ class CustomerDetailViewModel(
                 entryDialog = EntryFormDialogState(
                     mode = EntryFormMode.Correct(originalEntryId = entry.id),
                     entryType = initialType,
+                    paymentMethod = entry.paymentMethod ?: PaymentMethod.CASH,
                     amountInput = TurkishMoneyParser.formatKurusForInput(positiveKurus),
                     entryDateUtcMillis = normalizedEntryDate,
                     dueDateUtcMillis = if (initialType == LedgerEntryType.DEBT) normalizedDueDate else null,
@@ -268,6 +279,21 @@ class CustomerDetailViewModel(
                     entryType = newType,
                     dueDateUtcMillis = if (newType == LedgerEntryType.DEBT) dialog.dueDateUtcMillis else null,
                     dateErrorRes = null,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onPaymentMethodChange(method: PaymentMethod) {
+        dialogs.update { state ->
+            val dialog = state.entryDialog ?: return@update state
+            if (dialog.mode is EntryFormMode.AddRefund || dialog.entryType != LedgerEntryType.PAYMENT) {
+                return@update state
+            }
+            state.copy(
+                entryDialog = dialog.copy(
+                    paymentMethod = method,
                     submitErrorRes = null,
                 ),
             )
@@ -443,6 +469,7 @@ class CustomerDetailViewModel(
                                 currentDebtKurus = currentBalance.coerceAtLeast(0L),
                                 entryDateUtcMillis = normalizedEntryDate,
                                 note = dialog.note,
+                                paymentMethod = dialog.paymentMethod,
                             ),
                         )
                     }
@@ -452,6 +479,7 @@ class CustomerDetailViewModel(
                     amountKurus = parsedAmount,
                     entryDateMillis = normalizedEntryDate,
                     note = dialog.note,
+                    paymentMethod = dialog.paymentMethod,
                     nowMillis = nowMillis,
                 )
             }
@@ -499,6 +527,11 @@ class CustomerDetailViewModel(
                     newDueDateMillis = normalizedDueDate,
                     newNote = dialog.note,
                     reversalNote = dialog.reversalReason,
+                    newPaymentMethod = if (dialog.entryType == LedgerEntryType.PAYMENT) {
+                        dialog.paymentMethod
+                    } else {
+                        null
+                    },
                     nowMillis = nowMillis,
                 )
             }
@@ -527,6 +560,7 @@ class CustomerDetailViewModel(
                         amountKurus = overpay.enteredAmountKurus,
                         entryDateMillis = overpay.entryDateUtcMillis,
                         note = overpay.note,
+                        paymentMethod = overpay.paymentMethod,
                         nowMillis = nowMillis,
                     )
                 }
@@ -567,6 +601,7 @@ class CustomerDetailViewModel(
                         tenderedAmountKurus = overpay.enteredAmountKurus,
                         entryDateMillis = overpay.entryDateUtcMillis,
                         note = overpay.note,
+                        paymentMethod = overpay.paymentMethod,
                         nowMillis = nowMillis,
                     )
                 }
@@ -625,6 +660,7 @@ class CustomerDetailViewModel(
         amountKurus: Long,
         entryDateMillis: Long,
         note: String,
+        paymentMethod: PaymentMethod,
         nowMillis: Long,
     ) {
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -636,6 +672,7 @@ class CustomerDetailViewModel(
                         amountKurus = amountKurus,
                         entryDateMillis = entryDateMillis,
                         note = note,
+                        paymentMethod = paymentMethod,
                         nowMillis = nowMillis,
                     )
                 }
@@ -685,6 +722,7 @@ class CustomerDetailViewModel(
         newDueDateMillis: Long?,
         newNote: String,
         reversalNote: String,
+        newPaymentMethod: PaymentMethod?,
         nowMillis: Long,
     ) {
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -699,6 +737,7 @@ class CustomerDetailViewModel(
                         newDueDateMillis = newDueDateMillis,
                         newNote = newNote,
                         reversalNote = reversalNote,
+                        newPaymentMethod = newPaymentMethod,
                         nowMillis = nowMillis,
                     )
                 }
@@ -1106,6 +1145,10 @@ class CustomerDetailViewModel(
                 editCustomerDialog = CustomerFormDialogState(
                     name = customer.name,
                     phone = customer.phone.orEmpty(),
+                    accountType = customer.accountType,
+                    companyTitle = customer.companyTitle.orEmpty(),
+                    taxOffice = customer.taxOffice.orEmpty(),
+                    taxNumber = customer.taxNumber.orEmpty(),
                 ),
                 duplicateEditWarning = null,
             )
@@ -1135,6 +1178,55 @@ class CustomerDetailViewModel(
         dialogs.update { state ->
             val current = state.editCustomerDialog ?: return@update state
             state.copy(editCustomerDialog = current.copy(phone = phone, submitErrorRes = null))
+        }
+    }
+
+    fun onEditCustomerAccountTypeChange(accountType: AccountType) {
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    accountType = accountType,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditCustomerCompanyTitleChange(companyTitle: String) {
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    companyTitle = companyTitle,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditCustomerTaxOfficeChange(taxOffice: String) {
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    taxOffice = taxOffice,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditCustomerTaxNumberChange(taxNumber: String) {
+        val sanitized = TaxNumberValidator.sanitizeDigits(taxNumber)
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    taxNumber = sanitized,
+                    submitErrorRes = null,
+                ),
+            )
         }
     }
 
@@ -1193,10 +1285,15 @@ class CustomerDetailViewModel(
                     )
                 }
                 runCatchingSafe {
+                    val isCompany = dialog.accountType == AccountType.COMPANY
                     repository.updateCustomer(
                         customerId = customerId,
                         name = cleanName,
                         phone = dialog.phone,
+                        accountType = dialog.accountType,
+                        companyTitle = if (isCompany) dialog.companyTitle else null,
+                        taxOffice = if (isCompany) dialog.taxOffice else null,
+                        taxNumber = if (isCompany) dialog.taxNumber else null,
                         nowMillis = nowMillis,
                     )
                 }
@@ -1361,6 +1458,109 @@ class CustomerDetailViewModel(
         dialogs.update { state ->
             val current = state.archiveDialog ?: return@update state
             state.copy(archiveDialog = current.copy(isSubmitting = isSubmitting, submitErrorRes = null))
+        }
+    }
+
+    // --- PDF Ekstre Penceresi ---
+
+    fun openStatementDialog() {
+        val today = currentTodayUtcMidnightMillis()
+        val monthRange = StatementCalculator.resolveDateRange(
+            periodType = StatementPeriodType.THIS_MONTH,
+            todayUtcMidnightMillis = today,
+        )
+        dialogs.update {
+            it.copy(
+                statementDialog = StatementExportDialogState(
+                    periodType = StatementPeriodType.ALL,
+                    customStartUtcMillis = monthRange.startUtcMidnightMillis ?: today,
+                    customEndUtcMillis = today,
+                ),
+            )
+        }
+    }
+
+    fun dismissStatementDialog() {
+        dialogs.update { it.copy(statementDialog = null) }
+    }
+
+    fun onStatementPeriodTypeSelected(periodType: StatementPeriodType) {
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            state.copy(
+                statementDialog = current.copy(
+                    periodType = periodType,
+                    showStartDatePicker = false,
+                    showEndDatePicker = false,
+                ),
+            )
+        }
+    }
+
+    fun openStatementStartDatePicker() {
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            state.copy(statementDialog = current.copy(showStartDatePicker = true))
+        }
+    }
+
+    fun dismissStatementStartDatePicker() {
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            state.copy(statementDialog = current.copy(showStartDatePicker = false))
+        }
+    }
+
+    fun onStatementStartDateSelected(pickerUtcMillis: Long) {
+        val normalized = LedgerDateUtil.normalizePickerUtcMillis(pickerUtcMillis)
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            val adjustedEnd = if (normalized > current.customEndUtcMillis) normalized else current.customEndUtcMillis
+            state.copy(
+                statementDialog = current.copy(
+                    customStartUtcMillis = normalized,
+                    customEndUtcMillis = adjustedEnd,
+                    showStartDatePicker = false,
+                ),
+            )
+        }
+    }
+
+    fun openStatementEndDatePicker() {
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            state.copy(statementDialog = current.copy(showEndDatePicker = true))
+        }
+    }
+
+    fun dismissStatementEndDatePicker() {
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            state.copy(statementDialog = current.copy(showEndDatePicker = false))
+        }
+    }
+
+    fun onStatementEndDateSelected(pickerUtcMillis: Long) {
+        val normalized = LedgerDateUtil.normalizePickerUtcMillis(pickerUtcMillis)
+        dialogs.update { state ->
+            val current = state.statementDialog ?: return@update state
+            val adjustedStart = if (normalized < current.customStartUtcMillis) normalized else current.customStartUtcMillis
+            state.copy(
+                statementDialog = current.copy(
+                    customStartUtcMillis = adjustedStart,
+                    customEndUtcMillis = normalized,
+                    showEndDatePicker = false,
+                ),
+            )
+        }
+    }
+
+    fun showStatementError(@StringRes messageRes: Int) {
+        dialogs.update {
+            it.copy(
+                statementDialog = null,
+                snackbarMessage = DetailSnackbarMessage(messageRes),
+            )
         }
     }
 

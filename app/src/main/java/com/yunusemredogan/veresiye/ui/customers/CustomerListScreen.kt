@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
 import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
@@ -93,6 +95,10 @@ fun CustomerListScreen(
     onDismissAddCustomer: () -> Unit,
     onAddCustomerNameChange: (String) -> Unit,
     onAddCustomerPhoneChange: (String) -> Unit,
+    onAddCustomerAccountTypeChange: (AccountType) -> Unit = {},
+    onAddCustomerCompanyTitleChange: (String) -> Unit = {},
+    onAddCustomerTaxOfficeChange: (String) -> Unit = {},
+    onAddCustomerTaxNumberChange: (String) -> Unit = {},
     onSaveNewCustomer: () -> Unit,
     onDismissDuplicateWarning: () -> Unit,
     onConfirmDuplicateAdd: () -> Unit,
@@ -101,6 +107,7 @@ fun CustomerListScreen(
     onRequestAllowScreenshotsToggle: (Boolean) -> Unit = {},
     onDueNotificationsToggle: (Boolean) -> Unit,
     onNotificationPermissionDenied: () -> Unit,
+    onSaveBusinessName: (String) -> Unit = {},
     onStartBackup: () -> Unit = {},
     onStartRestore: () -> Unit = {},
     onExportCustomersCsv: () -> Unit = {},
@@ -233,6 +240,7 @@ fun CustomerListScreen(
                                 onRequestAllowScreenshotsToggle = onRequestAllowScreenshotsToggle,
                                 onDueNotificationsToggle = onDueNotificationsToggle,
                                 onNotificationPermissionDenied = onNotificationPermissionDenied,
+                                onSaveBusinessName = onSaveBusinessName,
                                 isBackupBusy = backupUiState.isBusy,
                                 isCsvBusy = csvUiState.isBusy,
                                 onStartBackup = onStartBackup,
@@ -274,6 +282,10 @@ fun CustomerListScreen(
             state = dialogState,
             onNameChange = onAddCustomerNameChange,
             onPhoneChange = onAddCustomerPhoneChange,
+            onAccountTypeChange = onAddCustomerAccountTypeChange,
+            onCompanyTitleChange = onAddCustomerCompanyTitleChange,
+            onTaxOfficeChange = onAddCustomerTaxOfficeChange,
+            onTaxNumberChange = onAddCustomerTaxNumberChange,
             onDismiss = onDismissAddCustomer,
             onSave = onSaveNewCustomer,
         )
@@ -869,10 +881,10 @@ internal fun CustomerListCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (item.customer.isArchived) {
-                                Icons.Rounded.Inventory2
-                            } else {
-                                Icons.Rounded.Person
+                            imageVector = when {
+                                item.customer.isArchived -> Icons.Rounded.Inventory2
+                                item.customer.accountType == AccountType.COMPANY -> Icons.Rounded.Business
+                                else -> Icons.Rounded.Person
                             },
                             contentDescription = null,
                             tint = if (item.customer.isArchived) {
@@ -899,6 +911,19 @@ internal fun CustomerListCard(
                             .fillMaxWidth()
                             .testTag("customer_card_name_${item.customer.id}"),
                     )
+
+                    if (item.customer.accountType == AccountType.COMPANY && !item.customer.companyTitle.isNullOrBlank()) {
+                        Text(
+                            text = item.customer.companyTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("customer_card_company_title_${item.customer.id}"),
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -954,6 +979,20 @@ internal fun CustomerListCard(
                             color = badgeTextColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
+                    }
+                    if (item.customer.accountType == AccountType.COMPANY) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.testTag("customer_card_company_badge_${item.customer.id}"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.badge_company),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                     if (item.customer.isArchived) {
                         Surface(

@@ -11,9 +11,11 @@ import com.yunusemredogan.veresiye.domain.logic.CustomerSearchFilter
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
 import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,10 @@ enum class MainTab {
 data class CustomerFormDialogState(
     val name: String = "",
     val phone: String = "",
+    val accountType: AccountType = AccountType.INDIVIDUAL,
+    val companyTitle: String = "",
+    val taxOffice: String = "",
+    val taxNumber: String = "",
     @StringRes val nameErrorRes: Int? = null,
     @StringRes val submitErrorRes: Int? = null,
     val isSubmitting: Boolean = false,
@@ -176,6 +182,55 @@ class CustomerListViewModel(
         }
     }
 
+    fun onAddCustomerAccountTypeChange(accountType: AccountType) {
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    accountType = accountType,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onAddCustomerCompanyTitleChange(companyTitle: String) {
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    companyTitle = companyTitle,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onAddCustomerTaxOfficeChange(taxOffice: String) {
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    taxOffice = taxOffice,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onAddCustomerTaxNumberChange(taxNumber: String) {
+        val sanitized = TaxNumberValidator.sanitizeDigits(taxNumber)
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    taxNumber = sanitized,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
     fun dismissDuplicateWarning() {
         controls.update { it.copy(duplicateWarning = null) }
     }
@@ -229,9 +284,14 @@ class CustomerListViewModel(
                     )
                 }
                 runCatchingSafe {
+                    val isCompany = dialog.accountType == AccountType.COMPANY
                     repository.addCustomer(
                         name = cleanName,
                         phone = dialog.phone,
+                        accountType = dialog.accountType,
+                        companyTitle = if (isCompany) dialog.companyTitle else null,
+                        taxOffice = if (isCompany) dialog.taxOffice else null,
+                        taxNumber = if (isCompany) dialog.taxNumber else null,
                         nowMillis = nowProvider(),
                     )
                 }

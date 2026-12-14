@@ -1,8 +1,10 @@
 package com.yunusemredogan.veresiye.domain.backup
 
+import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
+import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 
 /**
  * Üçüncü parti kütüphane veya Android stub bağımlılığı olmadan çalışan,
@@ -60,6 +62,13 @@ object BackupJsonCodec {
             val customers = customerNodes.map { node ->
                 val obj = node as? JsonObj
                     ?: throw JsonDecodeException("Müşteri öğesi nesne olmalıdır.")
+                val rawAccountType = obj.optionalString("accountType")
+                val accountType = if (rawAccountType == null) {
+                    AccountType.INDIVIDUAL
+                } else {
+                    AccountType.fromStorageStrictOrNull(rawAccountType)
+                        ?: throw JsonDecodeException("Bilinmeyen hesap türü: $rawAccountType")
+                }
                 Customer(
                     id = obj.requireLong("id"),
                     name = obj.requireString("name"),
@@ -67,6 +76,10 @@ object BackupJsonCodec {
                     isArchived = obj.requireBoolean("isArchived"),
                     createdAtMillis = obj.requireLong("createdAtMillis"),
                     updatedAtMillis = obj.requireLong("updatedAtMillis"),
+                    accountType = accountType,
+                    companyTitle = obj.optionalString("companyTitle"),
+                    taxOffice = obj.optionalString("taxOffice"),
+                    taxNumber = obj.optionalString("taxNumber"),
                 )
             }
 
@@ -80,6 +93,13 @@ object BackupJsonCodec {
                 } catch (_: IllegalArgumentException) {
                     throw JsonDecodeException("Bilinmeyen hareket türü: $typeName")
                 }
+                val rawPaymentMethod = obj.optionalString("paymentMethod")
+                val paymentMethod = if (rawPaymentMethod == null) {
+                    null
+                } else {
+                    PaymentMethod.fromStorageOrNull(rawPaymentMethod)
+                        ?: throw JsonDecodeException("Bilinmeyen ödeme türü: $rawPaymentMethod")
+                }
                 LedgerEntry(
                     id = obj.requireLong("id"),
                     customerId = obj.requireLong("customerId"),
@@ -90,6 +110,7 @@ object BackupJsonCodec {
                     note = obj.optionalString("note"),
                     reversesEntryId = obj.optionalLong("reversesEntryId"),
                     createdAtMillis = obj.requireLong("createdAtMillis"),
+                    paymentMethod = paymentMethod,
                 )
             }
 
@@ -117,7 +138,11 @@ object BackupJsonCodec {
         appendKey(sb, "phone"); appendNullableString(sb, customer.phone); sb.append(',')
         appendKey(sb, "isArchived"); sb.append(customer.isArchived); sb.append(',')
         appendKey(sb, "createdAtMillis"); sb.append(customer.createdAtMillis); sb.append(',')
-        appendKey(sb, "updatedAtMillis"); sb.append(customer.updatedAtMillis)
+        appendKey(sb, "updatedAtMillis"); sb.append(customer.updatedAtMillis); sb.append(',')
+        appendKey(sb, "accountType"); appendString(sb, customer.accountType.name); sb.append(',')
+        appendKey(sb, "companyTitle"); appendNullableString(sb, customer.companyTitle); sb.append(',')
+        appendKey(sb, "taxOffice"); appendNullableString(sb, customer.taxOffice); sb.append(',')
+        appendKey(sb, "taxNumber"); appendNullableString(sb, customer.taxNumber)
         sb.append('}')
     }
 
@@ -131,7 +156,8 @@ object BackupJsonCodec {
         appendKey(sb, "dueDateMillis"); appendNullableLong(sb, entry.dueDateMillis); sb.append(',')
         appendKey(sb, "note"); appendNullableString(sb, entry.note); sb.append(',')
         appendKey(sb, "reversesEntryId"); appendNullableLong(sb, entry.reversesEntryId); sb.append(',')
-        appendKey(sb, "createdAtMillis"); sb.append(entry.createdAtMillis)
+        appendKey(sb, "createdAtMillis"); sb.append(entry.createdAtMillis); sb.append(',')
+        appendKey(sb, "paymentMethod"); appendNullableString(sb, entry.paymentMethod?.name)
         sb.append('}')
     }
 

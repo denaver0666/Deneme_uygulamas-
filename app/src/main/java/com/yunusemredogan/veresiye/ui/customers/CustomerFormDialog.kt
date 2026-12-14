@@ -18,6 +18,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +34,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.domain.model.AccountType
+import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
+import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 data class DuplicateCustomerWarningState(
     val candidateName: String,
@@ -42,7 +47,8 @@ data class DuplicateCustomerWarningState(
 
 /**
  * Yeni müşteri ekleme ve mevcut müşteri bilgilerini düzenleme için ortak erişilebilir pencere.
- * Yalnızca Ad Soyad (zorunlu) ve Telefon (isteğe bağlı) alanlarını içerir.
+ * Ad Soyad (zorunlu), Telefon (isteğe bağlı), Hesap Türü (Şahıs / Firma) ve Firma seçilince
+ * isteğe bağlı firma unvanı, vergi dairesi ve vergi/TC no alanlarını içerir.
  */
 @Composable
 fun CustomerFormDialog(
@@ -50,9 +56,17 @@ fun CustomerFormDialog(
     state: CustomerFormDialogState,
     onNameChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
+    onAccountTypeChange: (AccountType) -> Unit = {},
+    onCompanyTitleChange: (String) -> Unit = {},
+    onTaxOfficeChange: (String) -> Unit = {},
+    onTaxNumberChange: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
+    val semanticColors = VeresiyeTheme.semanticColors
+    val showTaxNumberSoftWarning = state.accountType == AccountType.COMPANY &&
+        TaxNumberValidator.shouldShowLengthWarning(state.taxNumber)
+
     AlertDialog(
         onDismissRequest = {
             if (!state.isSubmitting) onDismiss()
@@ -72,7 +86,7 @@ fun CustomerFormDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (state.submitErrorRes != null) {
                     Surface(
@@ -88,6 +102,57 @@ fun CustomerFormDialog(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.field_account_type_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilterChip(
+                            selected = state.accountType == AccountType.INDIVIDUAL,
+                            onClick = { if (!state.isSubmitting) onAccountTypeChange(AccountType.INDIVIDUAL) },
+                            enabled = !state.isSubmitting,
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.account_type_individual),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("account_type_individual_chip"),
+                        )
+                        FilterChip(
+                            selected = state.accountType == AccountType.COMPANY,
+                            onClick = { if (!state.isSubmitting) onAccountTypeChange(AccountType.COMPANY) },
+                            enabled = !state.isSubmitting,
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.account_type_company),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("account_type_company_chip"),
                         )
                     }
                 }
@@ -150,12 +215,113 @@ fun CustomerFormDialog(
                     textStyle = MaterialTheme.typography.bodyLarge,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Phone,
-                        imeAction = ImeAction.Done,
+                        imeAction = if (state.accountType == AccountType.COMPANY) {
+                            ImeAction.Next
+                        } else {
+                            ImeAction.Done
+                        },
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("customer_phone_input"),
                 )
+
+                if (state.accountType == AccountType.COMPANY) {
+                    OutlinedTextField(
+                        value = state.companyTitle,
+                        onValueChange = onCompanyTitleChange,
+                        enabled = !state.isSubmitting,
+                        singleLine = true,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.field_company_title_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.field_company_title_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("customer_company_title_input"),
+                    )
+
+                    OutlinedTextField(
+                        value = state.taxOffice,
+                        onValueChange = onTaxOfficeChange,
+                        enabled = !state.isSubmitting,
+                        singleLine = true,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.field_tax_office_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.field_tax_office_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("customer_tax_office_input"),
+                    )
+
+                    OutlinedTextField(
+                        value = state.taxNumber,
+                        onValueChange = { raw ->
+                            onTaxNumberChange(TaxNumberValidator.sanitizeDigits(raw))
+                        },
+                        enabled = !state.isSubmitting,
+                        singleLine = true,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.field_tax_number_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.field_tax_number_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        },
+                        supportingText = if (showTaxNumberSoftWarning) {
+                            {
+                                Text(
+                                    text = stringResource(R.string.warning_tax_number_length),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = semanticColors.warning,
+                                    modifier = Modifier.testTag("customer_tax_number_warning_text"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("customer_tax_number_input"),
+                    )
+                }
             }
         },
         confirmButton = {
