@@ -1,7 +1,9 @@
 package com.yunusemredogan.veresiye.domain.backup
 
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
@@ -9,7 +11,8 @@ import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 /**
  * Geri yükleme öncesi tüm yedek verisini bellekte katı biçimde doğrular.
  * Aşağıdaki kurallardan biri bile ihlal edilirse hiçbir kayıt veritabanına yazılmaz:
- * - Geçerli biçim ve şema sürümü (v1)
+ * - Geçerli biçim (v1) ve şema sürümü (v1, v2 veya v3; v4+ gelecek sürüm olarak reddedilir)
+ * - Geçerli müşteri grupları ve müşteri grup referansları
  * - Benzersiz pozitif müşteri kimlikleri ve boş olmayan müşteri adları
  * - Benzersiz pozitif hareket kimlikleri, geçerli müşteri referansları ve tutar işaretleri
  * - İptal kaydı (REVERSAL):
@@ -23,13 +26,37 @@ object BackupPayloadValidator {
 
     const val SUPPORTED_FORMAT_VERSION = 1
     const val MIN_SUPPORTED_SCHEMA_VERSION = 1
-    const val SUPPORTED_SCHEMA_VERSION = 2
+    const val SUPPORTED_SCHEMA_VERSION = 3
 
     fun validate(payload: BackupPayload): BackupCryptoResult<ValidatedBackup> {
+        if (payload.backupFormatVersion > SUPPORTED_FORMAT_VERSION) {
+            return BackupCryptoResult.Failure(
+                BackupError.UnsupportedFutureVersion(payload.backupFormatVersion),
+            )
+        }
+        if (payload.schemaVersion > SUPPORTED_SCHEMA_VERSION) {
+            return BackupCryptoResult.Failure(
+                BackupError.UnsupportedFutureVersion(payload.schemaVersion),
+            )
+        }
         if (payload.backupFormatVersion != SUPPORTED_FORMAT_VERSION ||
-            payload.schemaVersion !in MIN_SUPPORTED_SCHEMA_VERSION..SUPPORTED_SCHEMA_VERSION
+            payload.schemaVersion < MIN_SUPPORTED_SCHEMA_VERSION
         ) {
             return fail(PayloadCorruptionReason.UNSUPPORTED_VERSION)
+        }
+
+        val groupsById = HashMap<Long, CustomerGroup>(payload.customerGroups.size)
+        for (group in payload.customerGroups) {
+            if (group.id <= 0L) {
+                return fail(PayloadCorruptionReason.INVALID_GROUP_ID)
+            }
+            if (groupsById.put(group.id, group) != null) {
+                return fail(PayloadCorruptionReason.DUPLICATE_GROUP_ID)
+            }
+            val trimmedGroupName = group.name.trim()
+            if (trimmedGroupName.isEmpty() || trimmedGroupName.length > CustomerGroupValidator.MAX_NAME_LENGTH) {
+                return fail(PayloadCorruptionReason.INVALID_GROUP_NAME)
+            }
         }
 
         val customersById = HashMap<Long, Customer>(payload.customers.size)
@@ -42,6 +69,10 @@ object BackupPayloadValidator {
             }
             if (customer.name.trim().isEmpty()) {
                 return fail(PayloadCorruptionReason.BLANK_CUSTOMER_NAME)
+            }
+            val groupId = customer.groupId
+            if (groupId != null && !groupsById.containsKey(groupId)) {
+                return fail(PayloadCorruptionReason.UNKNOWN_GROUP_REFERENCE)
             }
         }
 

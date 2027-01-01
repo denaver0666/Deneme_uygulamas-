@@ -17,6 +17,7 @@ import com.yunusemredogan.veresiye.domain.csv.CsvSkippedReason
 import com.yunusemredogan.veresiye.domain.csv.CsvTransferError
 import com.yunusemredogan.veresiye.domain.csv.SignedBalanceParseResult
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
@@ -92,13 +93,13 @@ class CsvTransferUnitTest {
         )
 
         val text = String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
-        assertTrue(text.startsWith("Ad Soyad;Telefon;Bakiye (TL);Durum;Hesap Türü;Firma Unvanı;Vergi Dairesi;Vergi No\r\n"))
+        assertTrue(text.startsWith("Ad Soyad;Telefon;Bakiye (TL);Durum;Hesap Türü;Firma Unvanı;Vergi Dairesi;Vergi No;Grup\r\n"))
         // +90 ile başlayan telefon metin alanı olduğu için tek tırnakla korunur
-        assertTrue(text.contains("Şükran Öztürk;'+90 532 123 45 67;125,50;Aktif;Şahıs;;;\r\n"))
+        assertTrue(text.contains("Şükran Öztürk;'+90 532 123 45 67;125,50;Aktif;Şahıs;;;;\r\n"))
         // = ile başlayan müşteri adı formül enjeksiyonuna karşı korunur, ancak eksi bakiye sayı olarak kalır!
-        assertTrue(text.contains("'=CMD('calc');0533 000 11 22;-50,25;Aktif;Şahıs;;;\r\n"))
+        assertTrue(text.contains("'=CMD('calc');0533 000 11 22;-50,25;Aktif;Şahıs;;;;\r\n"))
         // Arşivli müşteri durumu doğru yazılır
-        assertTrue(text.contains("Arşivli Müşteri;;0,00;Arşivli;Şahıs;;;\r\n"))
+        assertTrue(text.contains("Arşivli Müşteri;;0,00;Arşivli;Şahıs;;;;\r\n"))
     }
 
     @Test
@@ -738,6 +739,8 @@ class CsvTransferUnitTest {
             if (failDuplicateRead) throw IllegalStateException("DB read failed")
             return emptyList()
         }
+
+        override suspend fun getAllGroupsForCsv(): List<CustomerGroup> = emptyList()
 
         override suspend fun getCurrentRecordCountsForCsv(): LedgerRecordCounts {
             if (failCountRead) throw IllegalStateException("DB count failed")

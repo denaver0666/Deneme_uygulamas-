@@ -217,11 +217,33 @@ private class SingleCustomerFakeRepository(
 
     override fun observeActiveTotalReceivableKurus(): Flow<Long> = MutableStateFlow(20_000L)
 
+    override fun observeActiveCustomerEntries(): Flow<List<LedgerEntry>> = entriesFlow
+
+    override fun observeGroups(): Flow<List<com.yunusemredogan.veresiye.domain.model.CustomerGroup>> =
+        MutableStateFlow(emptyList())
+
     override fun observeCustomer(customerId: Long): Flow<Customer?> = customerFlow
 
     override fun observeCustomerEntries(customerId: Long): Flow<List<LedgerEntry>> = entriesFlow
 
     override suspend fun getCustomerBalanceKurus(customerId: Long): Long = 20_000L
+
+    override suspend fun addGroup(
+        name: String,
+        nowMillis: Long,
+    ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult =
+        com.yunusemredogan.veresiye.domain.model.GroupMutationResult.Success(1L)
+
+    override suspend fun renameGroup(
+        groupId: Long,
+        newName: String,
+    ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult =
+        com.yunusemredogan.veresiye.domain.model.GroupMutationResult.Success(groupId)
+
+    override suspend fun deleteGroup(
+        groupId: Long,
+    ): com.yunusemredogan.veresiye.domain.model.DeleteGroupResult =
+        com.yunusemredogan.veresiye.domain.model.DeleteGroupResult.Deleted
 
     override suspend fun addCustomer(
         name: String,
@@ -231,6 +253,7 @@ private class SingleCustomerFakeRepository(
         companyTitle: String?,
         taxOffice: String?,
         taxNumber: String?,
+        groupId: Long?,
     ): CustomerMutationResult = CustomerMutationResult.Success(1L)
 
     override suspend fun updateCustomer(
@@ -242,6 +265,7 @@ private class SingleCustomerFakeRepository(
         companyTitle: String?,
         taxOffice: String?,
         taxNumber: String?,
+        groupId: Long?,
     ): CustomerMutationResult = CustomerMutationResult.Success(customerId)
 
     override suspend fun archiveCustomer(customerId: Long, nowMillis: Long): ArchiveCustomerResult =

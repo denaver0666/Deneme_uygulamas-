@@ -53,6 +53,12 @@ object TaxNumberValidator {
     }
 }
 
+data class CustomerGroup(
+    val id: Long,
+    val name: String,
+    val createdAtMillis: Long,
+)
+
 data class Customer(
     val id: Long,
     val name: String,
@@ -64,6 +70,7 @@ data class Customer(
     val companyTitle: String? = null,
     val taxOffice: String? = null,
     val taxNumber: String? = null,
+    val groupId: Long? = null,
 )
 
 enum class LedgerEntryType {
@@ -102,6 +109,20 @@ sealed interface CustomerMutationResult {
     data class Success(val customerId: Long) : CustomerMutationResult
     data class ValidationError(val reason: ValidationReason) : CustomerMutationResult
     data object CustomerNotFound : CustomerMutationResult
+}
+
+sealed interface GroupMutationResult {
+    data class Success(val groupId: Long) : GroupMutationResult
+    data class ValidationError(
+        val error: com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidationError,
+    ) : GroupMutationResult
+
+    data object GroupNotFound : GroupMutationResult
+}
+
+sealed interface DeleteGroupResult {
+    data object Deleted : DeleteGroupResult
+    data object GroupNotFound : DeleteGroupResult
 }
 
 sealed interface ArchiveCustomerResult {

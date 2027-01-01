@@ -20,7 +20,10 @@ object CsvExporter {
 
     private const val SEP = ";"
 
-    fun exportCustomersCsv(customersWithBalance: List<CustomerWithBalance>): ByteArray {
+    fun exportCustomersCsv(
+        customersWithBalance: List<CustomerWithBalance>,
+        groupNamesById: Map<Long, String> = emptyMap(),
+    ): ByteArray {
         val active = CustomerListRules.sortCustomers(
             customersWithBalance.filter { !it.customer.isArchived },
         )
@@ -30,7 +33,7 @@ object CsvExporter {
         val ordered = active + archived
 
         val sb = StringBuilder()
-        sb.append("Ad Soyad;Telefon;Bakiye (TL);Durum;Hesap Türü;Firma Unvanı;Vergi Dairesi;Vergi No")
+        sb.append("Ad Soyad;Telefon;Bakiye (TL);Durum;Hesap Türü;Firma Unvanı;Vergi Dairesi;Vergi No;Grup")
         sb.append(CsvCodec.CRLF)
 
         for (item in ordered) {
@@ -39,6 +42,7 @@ object CsvExporter {
                 AccountType.INDIVIDUAL -> "Şahıs"
                 AccountType.COMPANY -> "Firma"
             }
+            val groupName = customer.groupId?.let { groupNamesById[it] }
             sb.append(CsvCodec.formatTextCell(customer.name))
             sb.append(SEP)
             sb.append(CsvCodec.formatTextCell(customer.phone))
@@ -55,6 +59,8 @@ object CsvExporter {
             sb.append(CsvCodec.formatTextCell(customer.taxOffice))
             sb.append(SEP)
             sb.append(CsvCodec.formatTextCell(customer.taxNumber))
+            sb.append(SEP)
+            sb.append(CsvCodec.formatTextCell(groupName))
             sb.append(CsvCodec.CRLF)
         }
         return CsvCodec.encodeUtf8WithBom(sb.toString())

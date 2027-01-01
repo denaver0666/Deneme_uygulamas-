@@ -10,6 +10,7 @@ object CustomerSearchFilter {
     fun filter(
         customers: List<CustomerWithBalance>,
         rawQuery: String,
+        groupNamesById: Map<Long, String> = emptyMap(),
     ): List<CustomerWithBalance> {
         val query = rawQuery.trim()
         if (query.isEmpty()) return customers
@@ -22,6 +23,10 @@ object CustomerSearchFilter {
             val companyMatch = item.customer.companyTitle
                 ?.lowercase(turkishLocale)
                 ?.contains(lowerQuery) == true
+            val groupMatch = item.customer.groupId
+                ?.let { groupNamesById[it] }
+                ?.lowercase(turkishLocale)
+                ?.contains(lowerQuery) == true
             val phoneMatch = if (item.customer.phone != null) {
                 val rawPhoneMatch = item.customer.phone.lowercase(turkishLocale).contains(lowerQuery)
                 val digitPhoneMatch = digitsQuery.isNotEmpty() &&
@@ -30,7 +35,7 @@ object CustomerSearchFilter {
             } else {
                 false
             }
-            nameMatch || companyMatch || phoneMatch
+            nameMatch || companyMatch || groupMatch || phoneMatch
         }
     }
 

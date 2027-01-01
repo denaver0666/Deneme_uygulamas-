@@ -20,7 +20,8 @@
     <string name="db_error_reason_db_open">Şifreli veritabanı bağlantısı açılamadı.</string>
     <string name="db_error_retry_button">Tekrar Dene</string>
 
-    <!-- Ana Ekran Menüsü (Yalnızca Çalışan 4 Sekme) -->
+    <!-- Ana Ekran Menüsü (5 Sekme: Özet, Müşteriler, Arşiv, Ayarlar, Hakkında) -->
+    <string name="nav_tab_summary">Özet</string>
     <string name="nav_tab_customers">Müşteriler</string>
     <string name="nav_tab_archive">Arşiv</string>
     <string name="nav_tab_settings">Ayarlar</string>
@@ -31,7 +32,7 @@
     <string name="total_receivable_active_summary">%1$d aktif müşteri • %2$d borçlu</string>
     <string name="archive_header_title">Arşivlenmiş Müşteriler</string>
     <string name="archive_header_summary">%1$d arşivli müşteri</string>
-    <string name="search_customers_placeholder">Ad, firma unvanı veya telefon ile ara…</string>
+    <string name="search_customers_placeholder">Ad, unvan veya telefon ara</string>
     <string name="action_add_customer">Yeni Müşteri</string>
     <string name="empty_active_customers_title">Henüz müşteri eklenmedi</string>
     <string name="empty_active_customers_desc">İlk müşterinizi eklemek için aşağıdaki \"Yeni Müşteri\" butonuna dokunun. Tüm kayıtlar yalnızca bu telefonda şifreli tutulur.</string>
@@ -64,7 +65,7 @@
     <string name="legal_privacy_policy_title">Gizlilik Politikası</string>
     <string name="legal_terms_of_use_title">Kullanım Koşulları</string>
     <string name="legal_last_updated_label">Son güncelleme • Sürüm %1$s</string>
-    <string name="legal_privacy_policy_body">Veresiye Defteri, geliştirici: denaver0666. İletişim: yunusemredogan494@gmail.com\n\n1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, hesap türü, isteğe bağlı firma unvanı, vergi dairesi, vergi no / TC kimlik no, borç, tahsilat ve ödeme türü kayıtları yalnızca sizin telefonunuzda şifreli yerel veritabanında durur; isteğe bağlı işletme adı da yalnızca cihazınızdaki yerel ayarlarda saklanır. Bu veriler bize veya üçüncü kişilere gönderilmez.\n2. İnternet kullanmıyoruz. Uygulamada internet izni, reklam, analiz aracı, hesap açma ve bulut yedekleme yoktur. Çerez kullanılmaz.\n3. PDF ekstreler ve paylaşma. Müşteri ekstresi yalnızca siz istediğinizde cihazınızda oluşturulur, geçici olarak uygulama önbelleğinde tutulur ve siz paylaşmayı veya yazdırmayı seçmedikçe cihazdan çıkmaz. Paylaşma yalnızca Android paylaşım menüsü üzerinden sizin seçtiğiniz uygulamayla gerçekleşir.\n4. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı, firma bilgisi veya tutar yazmaz.\n5. Yedekler ve dışa aktarma sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları (vergi no ve firma bilgileri dahil) şifresizdir, dikkatli saklayın.\n6. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin ve firmaların bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n7. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n8. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur.</string>
+    <string name="legal_privacy_policy_body">Veresiye Defteri, geliştirici: denaver0666. İletişim: yunusemredogan494@gmail.com\n\n1. Veri toplamıyoruz. Uygulamaya girdiğiniz müşteri adı, telefon, müşteri grubu, hesap türü, isteğe bağlı firma unvanı, vergi dairesi, vergi no / TC kimlik no, borç, tahsilat ve ödeme türü kayıtları yalnızca sizin telefonunuzda şifreli yerel veritabanında durur; özet ve vadesi geçmiş hesaplamalar cihaz içinde yapılır ve isteğe bağlı işletme adı da yalnızca cihazınızdaki yerel ayarlarda saklanır. Bu veriler bize veya üçüncü kişilere gönderilmez.\n2. İnternet kullanmıyoruz. Uygulamada internet izni, reklam, analiz aracı, hesap açma ve bulut yedekleme yoktur. Çerez kullanılmaz.\n3. PDF ekstreler ve paylaşma. Müşteri ekstresi yalnızca siz istediğinizde cihazınızda oluşturulur, geçici olarak uygulama önbelleğinde tutulur ve siz paylaşmayı veya yazdırmayı seçmedikçe cihazdan çıkmaz. Paylaşma yalnızca Android paylaşım menüsü üzerinden sizin seçtiğiniz uygulamayla gerçekleşir.\n4. İzinler. Yalnızca isterseniz vade hatırlatma bildirimi için bildirim izni istenir. Bildirimde müşteri adı, firma bilgisi, özet tutarları veya bakiye yazmaz.\n5. Yedekler ve dışa aktarma sizindir. Şifreli yedek ve CSV dosyalarını siz oluşturur, siz saklarsınız. Yedek şifresi uygulamada tutulmaz; unutulursa biz de açamayız. CSV dosyaları (vergi no, firma ve müşteri grubu bilgileri dahil) şifresizdir, dikkatli saklayın.\n6. Müşterilerinizin verisi. Defterinize girdiğiniz kişilerin ve firmaların bilgilerinden, 6698 sayılı KVKK kapsamında siz sorumlusunuz. Bu verileri yalnızca gerektiği kadar tutmanızı öneririz.\n7. Silme. Uygulamayı kaldırırsanız telefondaki kayıtlar silinir. Yedeğiniz yoksa geri getirilemez.\n8. Değişiklik. Politika değişirse uygulama güncellemesinde duyurulur.</string>
     <string name="legal_terms_of_use_body">1. Uygulama, kayıtlarınızı tutmanıza yardımcı bir defterdir; resmî muhasebe, fatura veya vergi belgesi yerine geçmez.\n2. Yedek almak sizin sorumluluğunuzdadır. Telefon kaybolması, bozulması, unutulan yedek şifresi veya yanlış geri yükleme nedeniyle oluşan veri kaybından geliştirici sorumlu tutulamaz.\n3. Hesaplamalar girdiğiniz verilere dayanır. Girdiğiniz bilgilerin doğruluğundan siz sorumlusunuz.\n4. Uygulama olduğu gibi sunulur. Yasaların izin verdiği ölçüde, kesintisiz ve hatasız çalışacağı garanti edilmez.\n5. Uygulamayı yalnızca kendi verileriniz veya aktarma yetkiniz olan veriler için kullanın.\n6. Sorular için: yunusemredogan494@gmail.com</string>
 
     <!-- Müşteri Ekle / Düzenle Formu ve Çakışan İsim Uyarısı -->
@@ -363,7 +364,7 @@
 
     <!-- CSV Dışa Aktarma Şifresiz Veri Uyarısı -->
     <string name="dialog_csv_export_warning_title">Şifresiz Dosya Uyarısı</string>
-    <string name="dialog_csv_export_warning_customers_body">CSV şifresizdir ve kişisel/kurumsal veri içerir; yedek yerine geçmez.\n\nAktif ve arşivli tüm müşteriler (ad, telefon, bakiye, arşiv durumu, hesap türü, firma unvanı, vergi dairesi ve vergi no / TC kimlik no dahil) düz metin olarak seçeceğiniz konuma kaydedilecektir.</string>
+    <string name="dialog_csv_export_warning_customers_body">CSV şifresizdir ve kişisel/kurumsal veri içerir; yedek yerine geçmez.\n\nAktif ve arşivli tüm müşteriler (ad, telefon, bakiye, arşiv durumu, hesap türü, firma unvanı, vergi dairesi, vergi no / TC kimlik no ve müşteri grubu dahil) düz metin olarak seçeceğiniz konuma kaydedilecektir.</string>
     <string name="dialog_csv_export_warning_entries_body">CSV şifresizdir ve kişisel veri içerir; yedek yerine geçmez.\n\nArşivli müşteriler, ödeme türleri ve iptal kayıtları dahil tüm hesap hareketleri düz metin olarak seçeceğiniz konuma kaydedilecektir.</string>
     <string name="action_csv_continue_export">Anladım, Dosya Konumu Seç</string>
 
@@ -502,4 +503,62 @@
     <string name="statement_error_generate_failed">PDF ekstre oluşturulamadı. Depolama alanını kontrol edip tekrar deneyin.</string>
     <string name="statement_error_print_unavailable">Bu cihazda yazdırma servisi kullanılamıyor.</string>
     <string name="statement_error_print_failed">Yazdırma işlemi başlatılamadı. Lütfen tekrar deneyin.</string>
+
+    <!-- 1.2.0: Özet Sekmesi -->
+    <string name="summary_screen_title">Özet</string>
+    <string name="summary_screen_subtitle">Aktif müşterilerin güncel alacak, vade ve tahsilat özeti</string>
+    <string name="summary_empty_title">Özet için henüz veri yok</string>
+    <string name="summary_empty_desc">Aktif müşterileriniz ve hesap hareketleriniz eklendikçe toplam alacak, vadesi geçmiş borçlar ve tahsilat dağılımları burada görünür.</string>
+    <string name="summary_total_receivable_title">Toplam Alacak</string>
+    <string name="summary_active_debtors_summary">%1$d aktif borçlu • %2$d aktif müşteri</string>
+    <string name="summary_overdue_title">Vadesi Geçmiş Borçlar</string>
+    <string name="summary_overdue_debtors_action">%1$d borçlu • Geciken listesini aç</string>
+    <string name="summary_overdue_none_hint">Vadesi geçmiş ödenmemiş borç yok</string>
+    <string name="cd_open_overdue_list">Vadesi geçmiş borç listesini aç</string>
+    <string name="summary_today_collections_title">Bugünkü Tahsilat</string>
+    <string name="summary_today_collections_empty">Bugün tahsilat kaydı bulunmuyor.</string>
+    <string name="summary_month_collections_title">Bu Ayki Tahsilat</string>
+    <string name="summary_month_collections_empty">Bu ay tahsilat kaydı bulunmuyor.</string>
+    <string name="summary_top_debtors_title">En Borçlu 5 Müşteri</string>
+    <string name="summary_top_debtors_empty">Aktif borcu bulunan müşteri yok.</string>
+
+    <!-- 1.2.0: Geciken Listesi Ekranı -->
+    <string name="overdue_screen_title">Vadesi Geçmiş Borçlar</string>
+    <string name="overdue_empty_title">Vadesi geçmiş borç yok</string>
+    <string name="overdue_empty_desc">Tüm vadesi gelmiş borçlar ödenmiş veya aktif müşterilerde geciken vade bulunmuyor.</string>
+    <string name="overdue_header_total_label">Toplam Geciken Tutar</string>
+    <string name="overdue_header_count_summary">%1$d geciken borçlu müşteri</string>
+    <string name="overdue_days_badge">%1$d gün gecikmiş</string>
+    <string name="overdue_oldest_due_date">En eski vade: %1$s</string>
+
+    <!-- 1.2.0: Müşteri Grupları -->
+    <string name="group_filter_all">Tümü</string>
+    <string name="group_option_none">Grupsuz</string>
+    <string name="action_manage_groups">Grupları Yönet</string>
+    <string name="action_add_group">Grup Ekle</string>
+    <string name="action_add_group_inline">+ Yeni Grup</string>
+    <string name="action_close">Kapat</string>
+    <string name="action_delete_group">Grubu Sil</string>
+    <string name="field_customer_group_label">Müşteri Grubu (İsteğe Bağlı)</string>
+    <string name="field_group_name_label">Grup Adı</string>
+    <string name="field_group_name_placeholder">Örn. Toptan, Mahalle</string>
+    <string name="dialog_manage_groups_title">Müşteri Grupları</string>
+    <string name="dialog_manage_groups_desc">Müşterilerinizi kolayca filtrelemek için gruplar oluşturabilir, yeniden adlandırabilir veya silebilirsiniz.</string>
+    <string name="dialog_rename_group_title">Grubu Yeniden Adlandır</string>
+    <string name="dialog_delete_group_title">Grubu Sil</string>
+    <string name="dialog_delete_group_message">\"%1$s\" grubu silinecek. Bu gruptaki müşteriler ve hesap kayıtları SİLİNMEZ; yalnızca grupsuz olarak işaretlenir. Devam etmek istiyor musunuz?</string>
+    <string name="groups_empty_message">Henüz grup oluşturulmadı. Yukarıdan ilk grubunuzu ekleyebilirsiniz.</string>
+    <string name="empty_group_filter_title">Bu grupta müşteri yok</string>
+    <string name="empty_group_filter_desc">Seçili grupta eşleşen aktif müşteri bulunamadı. \"Tümü\" filtresine dönebilirsiniz.</string>
+    <string name="error_group_name_blank">Lütfen grup adını yazın.</string>
+    <string name="error_group_name_too_long">Grup adı en fazla 40 karakter olabilir.</string>
+    <string name="error_group_name_duplicate">Bu isimde bir grup zaten var.</string>
+    <string name="msg_group_added">Grup eklendi.</string>
+    <string name="msg_group_renamed">Grup adı güncellendi.</string>
+    <string name="msg_group_deleted">Grup silindi; müşteriler grupsuz kaldı.</string>
+    <string name="cd_rename_group">Grubu yeniden adlandır</string>
+    <string name="cd_delete_group">Grubu sil</string>
+
+    <!-- 1.2.0: CSV Önizleme Yeni Grup Bilgisi -->
+    <string name="csv_preview_new_groups_notice">%1$d yeni grup oluşturulacak</string>
 </resources>

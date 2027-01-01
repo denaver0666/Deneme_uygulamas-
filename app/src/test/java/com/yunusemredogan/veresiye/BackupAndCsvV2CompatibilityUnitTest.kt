@@ -1,6 +1,7 @@
 package com.yunusemredogan.veresiye
 
 import com.yunusemredogan.veresiye.domain.backup.BackupCryptoResult
+import com.yunusemredogan.veresiye.domain.backup.BackupError
 import com.yunusemredogan.veresiye.domain.backup.BackupJsonCodec
 import com.yunusemredogan.veresiye.domain.backup.BackupPayload
 import com.yunusemredogan.veresiye.domain.backup.BackupPayloadValidator
@@ -11,6 +12,7 @@ import com.yunusemredogan.veresiye.domain.csv.CsvImportAnalyzer
 import com.yunusemredogan.veresiye.domain.csv.CsvResult
 import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
@@ -84,9 +86,72 @@ class BackupAndCsvV2CompatibilityUnitTest {
 
         val validatedV1 = BackupPayloadValidator.validate(payload)
         assertTrue("v1 yedek doğrulamadan geçmelidir: $validatedV1", validatedV1 is BackupCryptoResult.Success)
+        assertTrue("Eski v1 yedekte gruplar boş gelmelidir", payload.customerGroups.isEmpty())
+        assertNull("Eski v1 yedekte müşteri groupId null gelmelidir", payload.customers[0].groupId)
 
-        val unsupportedSchema3 = BackupPayloadValidator.validate(payload.copy(schemaVersion = 3))
-        assertTrue("Bilinmeyen gelecek şema sürümü reddedilmelidir", unsupportedSchema3 is BackupCryptoResult.Failure)
+        val validatedV2 = BackupPayloadValidator.validate(payload.copy(schemaVersion = 2))
+        assertTrue("v2 yedek doğrulamadan geçmelidir: $validatedV2", validatedV2 is BackupCryptoResult.Success)
+
+        val validatedV3 = BackupPayloadValidator.validate(payload.copy(schemaVersion = 3))
+        assertTrue("v3 yedek doğrulamadan geçmelidir: $validatedV3", validatedV3 is BackupCryptoResult.Success)
+
+        val unsupportedSchema4 = BackupPayloadValidator.validate(payload.copy(schemaVersion = 4))
+        assertEquals(
+            "schemaVersion >= 4 gelecek sürüm olarak reddedilmelidir",
+            BackupCryptoResult.Failure(BackupError.UnsupportedFutureVersion(4)),
+            unsupportedSchema4,
+        )
+    }
+
+    @Test
+    fun encryptedBackupV3_roundTripPreservesCustomerGroupsAndGroupIds_andRejectsMissingGroupReference() {
+        val group = CustomerGroup(id = 7L, name = "Toptan Müşteriler", createdAtMillis = 1_700_000_000_000L)
+        val groupedCustomer = Customer(
+            id = 1L,
+            name = "Kemal Usta",
+            phone = "0532 000 11 22",
+            isArchived = false,
+            createdAtMillis = 1_700_000_000_000L,
+            updatedAtMillis = 1_700_000_000_000L,
+            groupId = 7L,
+        )
+        val ungroupedCustomer = Customer(
+            id = 2L,
+            name = "Ayşe Hanım",
+            phone = null,
+            isArchived = false,
+            createdAtMillis = 1_700_000_000_000L,
+            updatedAtMillis = 1_700_000_000_000L,
+            groupId = null,
+        )
+        val payload = BackupPayload(
+            backupFormatVersion = 1,
+            schemaVersion = 3,
+            exportedAtMillis = 1_700_000_005_000L,
+            appVersionName = "1.2.0",
+            customerGroups = listOf(group),
+            customers = listOf(groupedCustomer, ungroupedCustomer),
+            ledgerEntries = emptyList(),
+        )
+
+        val encrypted = EncryptedBackupCrypto.encryptBackup(payload, "SifreV3Test!".toCharArray())
+        assertTrue(encrypted is BackupCryptoResult.Success)
+        val decrypted = EncryptedBackupCrypto.decryptAndValidateBackup(
+            (encrypted as BackupCryptoResult.Success).value,
+            "SifreV3Test!".toCharArray(),
+        )
+        assertTrue(decrypted is BackupCryptoResult.Success)
+        val restored = (decrypted as BackupCryptoResult.Success).value.payload
+        assertEquals(payload, restored)
+        assertEquals(listOf(group), restored.customerGroups)
+        assertEquals(7L, restored.customers[0].groupId)
+        assertNull(restored.customers[1].groupId)
+
+        // Var olmayan gruba referans veren bozuk yedek reddedilmelidir
+        val brokenRef = payload.copy(
+            customers = listOf(groupedCustomer.copy(groupId = 999L)),
+        )
+        assertTrue(BackupPayloadValidator.validate(brokenRef) is BackupCryptoResult.Failure)
     }
 
     @Test

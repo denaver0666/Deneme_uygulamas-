@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidationError
 import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.CustomerSearchFilter
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
@@ -13,10 +14,16 @@ import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
 import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.domain.model.DeleteGroupResult
+import com.yunusemredogan.veresiye.domain.model.GroupMutationResult
 import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
+import com.yunusemredogan.veresiye.domain.summary.LedgerSummarySnapshot
+import com.yunusemredogan.veresiye.domain.summary.SummaryCalculator
+import com.yunusemredogan.veresiye.ui.groups.GroupManagementDialogState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,8 +33,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.TimeZone
 
 enum class MainTab {
+    SUMMARY,
     CUSTOMERS,
     ARCHIVE,
     SETTINGS,
@@ -41,6 +50,10 @@ data class CustomerFormDialogState(
     val companyTitle: String = "",
     val taxOffice: String = "",
     val taxNumber: String = "",
+    val selectedGroupId: Long? = null,
+    val showInlineNewGroup: Boolean = false,
+    val inlineNewGroupName: String = "",
+    @StringRes val inlineNewGroupErrorRes: Int? = null,
     @StringRes val nameErrorRes: Int? = null,
     @StringRes val submitErrorRes: Int? = null,
     val isSubmitting: Boolean = false,
@@ -56,29 +69,38 @@ data class CustomerListUiState(
     val earliestCustomerCreatedAtMillis: Long? = null,
     val isBackupReminderDismissed: Boolean = false,
     val searchQuery: String = "",
+    val groups: List<CustomerGroup> = emptyList(),
+    val groupNamesById: Map<Long, String> = emptyMap(),
+    val selectedGroupId: Long? = null,
     val visibleCustomers: List<CustomerWithBalance> = emptyList(),
+    val summarySnapshot: LedgerSummarySnapshot = LedgerSummarySnapshot(),
     val isLoaded: Boolean = false,
     val addDialog: CustomerFormDialogState? = null,
     val duplicateWarning: DuplicateCustomerWarningState? = null,
+    val groupManagementDialog: GroupManagementDialogState? = null,
     @StringRes val snackbarMessageRes: Int? = null,
 )
 
 private data class CustomerListControls(
     val selectedTab: MainTab = MainTab.CUSTOMERS,
     val searchQuery: String = "",
+    val selectedGroupId: Long? = null,
     val isBackupReminderDismissed: Boolean = false,
     val addDialog: CustomerFormDialogState? = null,
     val duplicateWarning: DuplicateCustomerWarningState? = null,
+    val groupManagementDialog: GroupManagementDialogState? = null,
     @StringRes val snackbarMessageRes: Int? = null,
 )
 
 class CustomerListViewModel(
     private val repository: LedgerRepository,
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(CustomerListControls())
     private val addCustomerSubmitter = SingleFlightSubmitter()
+    private val groupMutationSubmitter = SingleFlightSubmitter()
 
     @Volatile
     private var latestAllCustomers: List<Customer> = emptyList()
@@ -88,21 +110,42 @@ class CustomerListViewModel(
             latestAllCustomers = list.map { it.customer }
         },
         repository.observeActiveTotalReceivableKurus(),
+        repository.observeActiveCustomerEntries(),
+        repository.observeGroups(),
         controls,
-    ) { allCustomers, totalReceivableKurus, ctrl ->
+    ) { allCustomers, totalReceivableKurus, activeEntries, groups, ctrl ->
         val activeCustomers = CustomerListRules.sortCustomers(
             allCustomers.filter { !it.customer.isArchived },
         )
         val archivedCustomers = CustomerListRules.sortCustomers(
             allCustomers.filter { it.customer.isArchived },
         )
+        val groupNamesById = groups.associate { it.id to it.name }
+        val effectiveGroupFilterId = ctrl.selectedGroupId?.takeIf { groupNamesById.containsKey(it) }
+
         val baseList = when (ctrl.selectedTab) {
-            MainTab.CUSTOMERS -> activeCustomers
+            MainTab.CUSTOMERS -> {
+                if (effectiveGroupFilterId != null) {
+                    activeCustomers.filter { it.customer.groupId == effectiveGroupFilterId }
+                } else {
+                    activeCustomers
+                }
+            }
             MainTab.ARCHIVE -> archivedCustomers
-            MainTab.SETTINGS, MainTab.ABOUT -> emptyList()
+            MainTab.SUMMARY, MainTab.SETTINGS, MainTab.ABOUT -> emptyList()
         }
-        val filtered = CustomerSearchFilter.filter(baseList, ctrl.searchQuery)
+        val filtered = CustomerSearchFilter.filter(
+            customers = baseList,
+            rawQuery = ctrl.searchQuery,
+            groupNamesById = groupNamesById,
+        )
         val earliestCustomerCreatedAt = allCustomers.minOfOrNull { it.customer.createdAtMillis }
+        val summarySnapshot = SummaryCalculator.calculate(
+            customers = activeCustomers.map { it.customer },
+            entries = activeEntries,
+            nowMillis = nowProvider(),
+            timeZone = timeZoneProvider(),
+        )
 
         CustomerListUiState(
             selectedTab = ctrl.selectedTab,
@@ -114,10 +157,15 @@ class CustomerListViewModel(
             earliestCustomerCreatedAtMillis = earliestCustomerCreatedAt,
             isBackupReminderDismissed = ctrl.isBackupReminderDismissed,
             searchQuery = ctrl.searchQuery,
+            groups = groups,
+            groupNamesById = groupNamesById,
+            selectedGroupId = effectiveGroupFilterId,
             visibleCustomers = filtered,
+            summarySnapshot = summarySnapshot,
             isLoaded = true,
             addDialog = ctrl.addDialog,
             duplicateWarning = ctrl.duplicateWarning,
+            groupManagementDialog = ctrl.groupManagementDialog,
             snackbarMessageRes = ctrl.snackbarMessageRes,
         )
     }.stateIn(
@@ -142,10 +190,16 @@ class CustomerListViewModel(
         controls.update { it.copy(searchQuery = "") }
     }
 
+    fun onGroupFilterSelected(groupId: Long?) {
+        controls.update { it.copy(selectedGroupId = groupId) }
+    }
+
+    // --- Müşteri Ekleme Formu ---
+
     fun openAddCustomerDialog() {
         controls.update {
             it.copy(
-                addDialog = CustomerFormDialogState(),
+                addDialog = CustomerFormDialogState(selectedGroupId = it.selectedGroupId),
                 duplicateWarning = null,
             )
         }
@@ -231,6 +285,97 @@ class CustomerListViewModel(
         }
     }
 
+    fun onAddCustomerGroupSelected(groupId: Long?) {
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    selectedGroupId = groupId,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onToggleAddFormInlineNewGroup() {
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    showInlineNewGroup = !dialog.showInlineNewGroup,
+                    inlineNewGroupName = "",
+                    inlineNewGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onAddFormInlineNewGroupNameChange(name: String) {
+        controls.update { state ->
+            val dialog = state.addDialog ?: return@update state
+            state.copy(
+                addDialog = dialog.copy(
+                    inlineNewGroupName = name,
+                    inlineNewGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onCreateInlineGroupInAddForm() {
+        val dialog = controls.value.addDialog ?: return
+        val rawName = dialog.inlineNewGroupName
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = groupMutationSubmitter.runIfIdle {
+                runCatchingSafe {
+                    repository.addGroup(name = rawName, nowMillis = nowProvider())
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { res ->
+                        when (res) {
+                            is GroupMutationResult.Success -> {
+                                controls.update { state ->
+                                    val current = state.addDialog ?: return@update state
+                                    state.copy(
+                                        addDialog = current.copy(
+                                            selectedGroupId = res.groupId,
+                                            showInlineNewGroup = false,
+                                            inlineNewGroupName = "",
+                                            inlineNewGroupErrorRes = null,
+                                        ),
+                                    )
+                                }
+                            }
+                            is GroupMutationResult.ValidationError -> {
+                                controls.update { state ->
+                                    val current = state.addDialog ?: return@update state
+                                    state.copy(
+                                        addDialog = current.copy(
+                                            inlineNewGroupErrorRes = mapGroupValidationError(res.error),
+                                        ),
+                                    )
+                                }
+                            }
+                            GroupMutationResult.GroupNotFound -> Unit
+                        }
+                    },
+                    onFailure = {
+                        controls.update { state ->
+                            val current = state.addDialog ?: return@update state
+                            state.copy(
+                                addDialog = current.copy(
+                                    inlineNewGroupErrorRes = R.string.error_database_write_failed,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     fun dismissDuplicateWarning() {
         controls.update { it.copy(duplicateWarning = null) }
     }
@@ -288,11 +433,12 @@ class CustomerListViewModel(
                     repository.addCustomer(
                         name = cleanName,
                         phone = dialog.phone,
+                        nowMillis = nowProvider(),
                         accountType = dialog.accountType,
                         companyTitle = if (isCompany) dialog.companyTitle else null,
                         taxOffice = if (isCompany) dialog.taxOffice else null,
                         taxNumber = if (isCompany) dialog.taxNumber else null,
-                        nowMillis = nowProvider(),
+                        groupId = dialog.selectedGroupId,
                     )
                 }
             }
@@ -352,11 +498,280 @@ class CustomerListViewModel(
         }
     }
 
+    // --- Grup Yönetimi Diyaloğu ---
+
+    fun openGroupManagementDialog() {
+        controls.update {
+            it.copy(groupManagementDialog = GroupManagementDialogState())
+        }
+    }
+
+    fun dismissGroupManagementDialog() {
+        val current = controls.value.groupManagementDialog ?: return
+        if (current.isSubmitting) return
+        controls.update { it.copy(groupManagementDialog = null) }
+    }
+
+    fun onNewGroupNameChange(name: String) {
+        controls.update { state ->
+            val dialog = state.groupManagementDialog ?: return@update state
+            state.copy(
+                groupManagementDialog = dialog.copy(
+                    newGroupName = name,
+                    newGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun addGroupFromManagement() {
+        val dialog = controls.value.groupManagementDialog ?: return
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = groupMutationSubmitter.runIfIdle {
+                controls.update { state ->
+                    val current = state.groupManagementDialog ?: return@update state
+                    state.copy(groupManagementDialog = current.copy(isSubmitting = true, newGroupErrorRes = null))
+                }
+                runCatchingSafe {
+                    repository.addGroup(name = dialog.newGroupName, nowMillis = nowProvider())
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { res ->
+                        when (res) {
+                            is GroupMutationResult.Success -> {
+                                controls.update { state ->
+                                    val current = state.groupManagementDialog ?: return@update state
+                                    state.copy(
+                                        groupManagementDialog = current.copy(
+                                            newGroupName = "",
+                                            newGroupErrorRes = null,
+                                            isSubmitting = false,
+                                        ),
+                                        snackbarMessageRes = R.string.msg_group_added,
+                                    )
+                                }
+                            }
+                            is GroupMutationResult.ValidationError -> {
+                                controls.update { state ->
+                                    val current = state.groupManagementDialog ?: return@update state
+                                    state.copy(
+                                        groupManagementDialog = current.copy(
+                                            newGroupErrorRes = mapGroupValidationError(res.error),
+                                            isSubmitting = false,
+                                        ),
+                                    )
+                                }
+                            }
+                            GroupMutationResult.GroupNotFound -> {
+                                controls.update { state ->
+                                    state.copy(
+                                        groupManagementDialog = state.groupManagementDialog?.copy(isSubmitting = false),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onFailure = {
+                        controls.update { state ->
+                            state.copy(
+                                groupManagementDialog = state.groupManagementDialog?.copy(
+                                    isSubmitting = false,
+                                    newGroupErrorRes = R.string.error_database_write_failed,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun startRenameGroup(group: CustomerGroup) {
+        controls.update { state ->
+            val dialog = state.groupManagementDialog ?: return@update state
+            state.copy(
+                groupManagementDialog = dialog.copy(
+                    editingGroup = group,
+                    editingName = group.name,
+                    editingErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditingGroupNameChange(name: String) {
+        controls.update { state ->
+            val dialog = state.groupManagementDialog ?: return@update state
+            state.copy(
+                groupManagementDialog = dialog.copy(
+                    editingName = name,
+                    editingErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun cancelRenameGroup() {
+        controls.update { state ->
+            val dialog = state.groupManagementDialog ?: return@update state
+            state.copy(
+                groupManagementDialog = dialog.copy(
+                    editingGroup = null,
+                    editingName = "",
+                    editingErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun confirmRenameGroup() {
+        val dialog = controls.value.groupManagementDialog ?: return
+        val target = dialog.editingGroup ?: return
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = groupMutationSubmitter.runIfIdle {
+                controls.update { state ->
+                    val current = state.groupManagementDialog ?: return@update state
+                    state.copy(groupManagementDialog = current.copy(isSubmitting = true, editingErrorRes = null))
+                }
+                runCatchingSafe {
+                    repository.renameGroup(groupId = target.id, newName = dialog.editingName)
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { res ->
+                        when (res) {
+                            is GroupMutationResult.Success -> {
+                                controls.update { state ->
+                                    val current = state.groupManagementDialog ?: return@update state
+                                    state.copy(
+                                        groupManagementDialog = current.copy(
+                                            editingGroup = null,
+                                            editingName = "",
+                                            editingErrorRes = null,
+                                            isSubmitting = false,
+                                        ),
+                                        snackbarMessageRes = R.string.msg_group_renamed,
+                                    )
+                                }
+                            }
+                            is GroupMutationResult.ValidationError -> {
+                                controls.update { state ->
+                                    val current = state.groupManagementDialog ?: return@update state
+                                    state.copy(
+                                        groupManagementDialog = current.copy(
+                                            editingErrorRes = mapGroupValidationError(res.error),
+                                            isSubmitting = false,
+                                        ),
+                                    )
+                                }
+                            }
+                            GroupMutationResult.GroupNotFound -> {
+                                controls.update { state ->
+                                    val current = state.groupManagementDialog ?: return@update state
+                                    state.copy(
+                                        groupManagementDialog = current.copy(
+                                            editingGroup = null,
+                                            editingName = "",
+                                            editingErrorRes = null,
+                                            isSubmitting = false,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onFailure = {
+                        controls.update { state ->
+                            state.copy(
+                                groupManagementDialog = state.groupManagementDialog?.copy(
+                                    isSubmitting = false,
+                                    editingErrorRes = R.string.error_database_write_failed,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun requestDeleteGroup(group: CustomerGroup) {
+        controls.update { state ->
+            val dialog = state.groupManagementDialog ?: return@update state
+            state.copy(groupManagementDialog = dialog.copy(deletingGroup = group))
+        }
+    }
+
+    fun cancelDeleteGroup() {
+        controls.update { state ->
+            val dialog = state.groupManagementDialog ?: return@update state
+            state.copy(groupManagementDialog = dialog.copy(deletingGroup = null))
+        }
+    }
+
+    fun confirmDeleteGroup() {
+        val dialog = controls.value.groupManagementDialog ?: return
+        val target = dialog.deletingGroup ?: return
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = groupMutationSubmitter.runIfIdle {
+                controls.update { state ->
+                    val current = state.groupManagementDialog ?: return@update state
+                    state.copy(groupManagementDialog = current.copy(isSubmitting = true))
+                }
+                runCatchingSafe {
+                    repository.deleteGroup(groupId = target.id)
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { res ->
+                        controls.update { state ->
+                            val current = state.groupManagementDialog
+                            state.copy(
+                                selectedGroupId = if (state.selectedGroupId == target.id) null else state.selectedGroupId,
+                                groupManagementDialog = current?.copy(
+                                    deletingGroup = null,
+                                    isSubmitting = false,
+                                ),
+                                snackbarMessageRes = if (res is DeleteGroupResult.Deleted) {
+                                    R.string.msg_group_deleted
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    },
+                    onFailure = {
+                        controls.update { state ->
+                            state.copy(
+                                groupManagementDialog = state.groupManagementDialog?.copy(
+                                    deletingGroup = null,
+                                    isSubmitting = false,
+                                ),
+                                snackbarMessageRes = R.string.error_database_write_failed,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     fun clearSnackbarMessage() {
         controls.update { it.copy(snackbarMessageRes = null) }
     }
 
     companion object {
+        @StringRes
+        fun mapGroupValidationError(error: CustomerGroupValidationError): Int = when (error) {
+            CustomerGroupValidationError.BLANK_NAME -> R.string.error_group_name_blank
+            CustomerGroupValidationError.NAME_TOO_LONG -> R.string.error_group_name_too_long
+            CustomerGroupValidationError.DUPLICATE_NAME -> R.string.error_group_name_duplicate
+        }
+
         fun provideFactory(
             repository: LedgerRepository,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {

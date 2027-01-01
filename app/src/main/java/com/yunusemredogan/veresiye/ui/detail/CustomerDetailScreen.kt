@@ -124,6 +124,10 @@ fun CustomerDetailScreen(
     onEditCustomerCompanyTitleChange: (String) -> Unit = {},
     onEditCustomerTaxOfficeChange: (String) -> Unit = {},
     onEditCustomerTaxNumberChange: (String) -> Unit = {},
+    onEditCustomerGroupSelected: (Long?) -> Unit = {},
+    onToggleEditFormInlineNewGroup: () -> Unit = {},
+    onEditFormInlineNewGroupNameChange: (String) -> Unit = {},
+    onCreateInlineGroupInEditForm: () -> Unit = {},
     onDismissEditCustomerDialog: () -> Unit,
     onSaveCustomerEdit: () -> Unit,
     onDismissDuplicateEditWarning: () -> Unit,
@@ -278,6 +282,7 @@ fun CustomerDetailScreen(
             } else if (customer != null) {
                 CustomerDetailContent(
                     customer = customer,
+                    customerGroupName = uiState.customerGroupName,
                     balanceKurus = uiState.balanceKurus,
                     entries = uiState.entries,
                     reversedEntryIds = uiState.reversedEntryIds,
@@ -346,6 +351,11 @@ fun CustomerDetailScreen(
             onCompanyTitleChange = onEditCustomerCompanyTitleChange,
             onTaxOfficeChange = onEditCustomerTaxOfficeChange,
             onTaxNumberChange = onEditCustomerTaxNumberChange,
+            groups = uiState.groups,
+            onGroupSelected = onEditCustomerGroupSelected,
+            onToggleInlineNewGroup = onToggleEditFormInlineNewGroup,
+            onInlineNewGroupNameChange = onEditFormInlineNewGroupNameChange,
+            onCreateInlineNewGroup = onCreateInlineGroupInEditForm,
             onDismiss = onDismissEditCustomerDialog,
             onSave = onSaveCustomerEdit,
         )
@@ -422,6 +432,7 @@ fun CustomerDetailScreen(
 @Composable
 private fun CustomerDetailContent(
     customer: Customer,
+    customerGroupName: String?,
     balanceKurus: Long,
     entries: List<LedgerEntry>,
     reversedEntryIds: Set<Long>,
@@ -453,6 +464,7 @@ private fun CustomerDetailContent(
                 balanceKurus = balanceKurus,
                 isArchived = customer.isArchived,
                 isCompany = customer.accountType == AccountType.COMPANY,
+                groupName = customerGroupName,
             )
         }
 
@@ -754,11 +766,13 @@ private fun CompanyInfoCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomerBalanceCard(
     balanceKurus: Long,
     isArchived: Boolean,
     isCompany: Boolean,
+    groupName: String? = null,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
     val containerColor = when {
@@ -806,9 +820,9 @@ private fun CustomerBalanceCard(
                     style = MaterialTheme.typography.titleSmall,
                     color = contentColor,
                 )
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (isCompany) {
                         Surface(
@@ -820,6 +834,20 @@ private fun CustomerBalanceCard(
                                 text = stringResource(R.string.badge_company),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    if (groupName != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.testTag("detail_group_badge"),
+                        ) {
+                            Text(
+                                text = groupName,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }

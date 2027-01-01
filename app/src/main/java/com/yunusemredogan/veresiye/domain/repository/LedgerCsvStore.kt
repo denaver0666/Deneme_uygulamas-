@@ -2,6 +2,7 @@ package com.yunusemredogan.veresiye.domain.repository
 
 import com.yunusemredogan.veresiye.domain.csv.CsvImportCandidate
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 
@@ -9,6 +10,7 @@ data class CsvExportSnapshot(
     val customers: List<Customer>,
     val customersWithBalance: List<CustomerWithBalance>,
     val entries: List<LedgerEntry>,
+    val groups: List<CustomerGroup> = emptyList(),
 )
 
 /**
@@ -21,6 +23,8 @@ interface LedgerCsvStore {
     suspend fun readExportSnapshot(): CsvExportSnapshot
 
     suspend fun getAllCustomersForDuplicateCheck(): List<Customer>
+
+    suspend fun getAllGroupsForCsv(): List<CustomerGroup>
 
     suspend fun getCurrentRecordCountsForCsv(): LedgerRecordCounts
 

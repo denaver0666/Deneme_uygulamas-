@@ -770,6 +770,36 @@ private fun CsvImportPreviewDialog(
                     }
                 }
 
+                if (preview.newGroupCount > 0) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("csv_preview_new_groups_notice"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.csv_preview_new_groups_notice,
+                                    preview.newGroupCount,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = preview.newGroupNamesToCreate.take(MAX_PREVIEW_LIST_ITEMS).joinToString(", "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
+
                 Text(
                     text = stringResource(R.string.csv_preview_append_only_notice),
                     style = MaterialTheme.typography.bodySmall,

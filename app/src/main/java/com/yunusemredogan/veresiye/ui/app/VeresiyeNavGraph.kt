@@ -27,8 +27,11 @@ import com.yunusemredogan.veresiye.ui.legal.LegalDocumentType
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.AppLockScreen
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
+import com.yunusemredogan.veresiye.ui.summary.OverdueCustomersScreen
+import com.yunusemredogan.veresiye.ui.summary.OverdueCustomersViewModel
 
 const val ROUTE_CUSTOMER_LIST = "customer_list"
+const val ROUTE_OVERDUE_LIST = "overdue_list"
 const val ARG_CUSTOMER_ID = "customerId"
 const val ROUTE_CUSTOMER_DETAIL = "customer_detail/{$ARG_CUSTOMER_ID}"
 const val ROUTE_PRIVACY_POLICY = "privacy_policy"
@@ -119,6 +122,23 @@ fun VeresiyeNavGraph(
                 onTabSelected = viewModel::onTabSelected,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onClearSearch = viewModel::onClearSearch,
+                onGroupFilterSelected = viewModel::onGroupFilterSelected,
+                onOpenGroupManagement = viewModel::openGroupManagementDialog,
+                onDismissGroupManagement = viewModel::dismissGroupManagementDialog,
+                onNewGroupNameChange = viewModel::onNewGroupNameChange,
+                onAddGroup = viewModel::addGroupFromManagement,
+                onStartRenameGroup = viewModel::startRenameGroup,
+                onEditingGroupNameChange = viewModel::onEditingGroupNameChange,
+                onConfirmRenameGroup = viewModel::confirmRenameGroup,
+                onCancelRenameGroup = viewModel::cancelRenameGroup,
+                onRequestDeleteGroup = viewModel::requestDeleteGroup,
+                onConfirmDeleteGroup = viewModel::confirmDeleteGroup,
+                onCancelDeleteGroup = viewModel::cancelDeleteGroup,
+                onOpenOverdueList = {
+                    navController.navigate(ROUTE_OVERDUE_LIST) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenAddCustomer = viewModel::openAddCustomerDialog,
                 onDismissAddCustomer = viewModel::dismissAddCustomerDialog,
                 onAddCustomerNameChange = viewModel::onAddCustomerNameChange,
@@ -127,6 +147,10 @@ fun VeresiyeNavGraph(
                 onAddCustomerCompanyTitleChange = viewModel::onAddCustomerCompanyTitleChange,
                 onAddCustomerTaxOfficeChange = viewModel::onAddCustomerTaxOfficeChange,
                 onAddCustomerTaxNumberChange = viewModel::onAddCustomerTaxNumberChange,
+                onAddCustomerGroupSelected = viewModel::onAddCustomerGroupSelected,
+                onToggleAddFormInlineNewGroup = viewModel::onToggleAddFormInlineNewGroup,
+                onAddFormInlineNewGroupNameChange = viewModel::onAddFormInlineNewGroupNameChange,
+                onCreateInlineGroupInAddForm = viewModel::onCreateInlineGroupInAddForm,
                 onSaveNewCustomer = { viewModel.saveNewCustomer() },
                 onDismissDuplicateWarning = viewModel::dismissDuplicateWarning,
                 onConfirmDuplicateAdd = viewModel::confirmDuplicateAddCustomer,
@@ -158,6 +182,23 @@ fun VeresiyeNavGraph(
                 },
                 onOpenTermsOfUse = {
                     navController.navigate(ROUTE_TERMS_OF_USE) {
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+
+        composable(route = ROUTE_OVERDUE_LIST) {
+            val viewModel: OverdueCustomersViewModel = viewModel(
+                factory = OverdueCustomersViewModel.provideFactory(repository),
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            OverdueCustomersScreen(
+                uiState = uiState,
+                onNavigateBack = { navController.popBackStack() },
+                onCustomerClick = { customerId ->
+                    navController.navigate(customerDetailRoute(customerId)) {
                         launchSingleTop = true
                     }
                 },
@@ -219,6 +260,10 @@ fun VeresiyeNavGraph(
                 onEditCustomerCompanyTitleChange = viewModel::onEditCustomerCompanyTitleChange,
                 onEditCustomerTaxOfficeChange = viewModel::onEditCustomerTaxOfficeChange,
                 onEditCustomerTaxNumberChange = viewModel::onEditCustomerTaxNumberChange,
+                onEditCustomerGroupSelected = viewModel::onEditCustomerGroupSelected,
+                onToggleEditFormInlineNewGroup = viewModel::onToggleEditFormInlineNewGroup,
+                onEditFormInlineNewGroupNameChange = viewModel::onEditFormInlineNewGroupNameChange,
+                onCreateInlineGroupInEditForm = viewModel::onCreateInlineGroupInEditForm,
                 onDismissEditCustomerDialog = viewModel::dismissEditCustomerDialog,
                 onSaveCustomerEdit = { viewModel.saveCustomerEdit() },
                 onDismissDuplicateEditWarning = viewModel::dismissDuplicateEditWarning,

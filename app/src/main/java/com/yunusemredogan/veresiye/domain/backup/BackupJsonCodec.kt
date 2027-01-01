@@ -2,6 +2,7 @@ package com.yunusemredogan.veresiye.domain.backup
 
 import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.PaymentMethod
@@ -27,6 +28,14 @@ object BackupJsonCodec {
         sb.append(',')
         appendKey(sb, "appVersionName")
         appendString(sb, payload.appVersionName)
+        sb.append(',')
+        appendKey(sb, "customerGroups")
+        sb.append('[')
+        payload.customerGroups.forEachIndexed { index, group ->
+            if (index > 0) sb.append(',')
+            encodeGroup(sb, group)
+        }
+        sb.append(']')
         sb.append(',')
         appendKey(sb, "customers")
         sb.append('[')
@@ -58,6 +67,17 @@ object BackupJsonCodec {
             val exportedAtMillis = root.requireLong("exportedAtMillis")
             val appVersionName = root.requireString("appVersionName")
 
+            val groupNodes = root.optionalArray("customerGroups").orEmpty()
+            val customerGroups = groupNodes.map { node ->
+                val obj = node as? JsonObj
+                    ?: throw JsonDecodeException("Grup öğesi nesne olmalıdır.")
+                CustomerGroup(
+                    id = obj.requireLong("id"),
+                    name = obj.requireString("name"),
+                    createdAtMillis = obj.requireLong("createdAtMillis"),
+                )
+            }
+
             val customerNodes = root.requireArray("customers")
             val customers = customerNodes.map { node ->
                 val obj = node as? JsonObj
@@ -80,6 +100,7 @@ object BackupJsonCodec {
                     companyTitle = obj.optionalString("companyTitle"),
                     taxOffice = obj.optionalString("taxOffice"),
                     taxNumber = obj.optionalString("taxNumber"),
+                    groupId = obj.optionalLong("groupId"),
                 )
             }
 
@@ -122,6 +143,7 @@ object BackupJsonCodec {
                     appVersionName = appVersionName,
                     customers = customers,
                     ledgerEntries = entries,
+                    customerGroups = customerGroups,
                 ),
             )
         } catch (_: JsonDecodeException) {
@@ -129,6 +151,14 @@ object BackupJsonCodec {
         } catch (_: Throwable) {
             BackupCryptoResult.Failure(BackupError.CorruptedPayload(PayloadCorruptionReason.INVALID_JSON))
         }
+    }
+
+    private fun encodeGroup(sb: StringBuilder, group: CustomerGroup) {
+        sb.append('{')
+        appendKey(sb, "id"); sb.append(group.id); sb.append(',')
+        appendKey(sb, "name"); appendString(sb, group.name); sb.append(',')
+        appendKey(sb, "createdAtMillis"); sb.append(group.createdAtMillis)
+        sb.append('}')
     }
 
     private fun encodeCustomer(sb: StringBuilder, customer: Customer) {
@@ -142,7 +172,8 @@ object BackupJsonCodec {
         appendKey(sb, "accountType"); appendString(sb, customer.accountType.name); sb.append(',')
         appendKey(sb, "companyTitle"); appendNullableString(sb, customer.companyTitle); sb.append(',')
         appendKey(sb, "taxOffice"); appendNullableString(sb, customer.taxOffice); sb.append(',')
-        appendKey(sb, "taxNumber"); appendNullableString(sb, customer.taxNumber)
+        appendKey(sb, "taxNumber"); appendNullableString(sb, customer.taxNumber); sb.append(',')
+        appendKey(sb, "groupId"); appendNullableLong(sb, customer.groupId)
         sb.append('}')
     }
 
@@ -254,6 +285,14 @@ object BackupJsonCodec {
         val value = fields[key] as? JsonArr
             ?: throw JsonDecodeException("Eksik veya geçersiz dizi alanı: $key")
         return value.elements
+    }
+
+    private fun JsonObj.optionalArray(key: String): List<JsonVal>? {
+        return when (val value = fields[key]) {
+            null, JsonNull -> null
+            is JsonArr -> value.elements
+            else -> throw JsonDecodeException("Geçersiz isteğe bağlı dizi alanı: $key")
+        }
     }
 
     private class StrictJsonParser(private val input: String) {

@@ -24,6 +24,7 @@ import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
 import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.repository.LedgerCsvStore
 import com.yunusemredogan.veresiye.domain.repository.LedgerRecordCounts
 import kotlinx.coroutines.CoroutineDispatcher
@@ -72,6 +73,7 @@ sealed interface CsvDialogStep {
         val table: CsvParsedTable,
         val mapping: CsvColumnMapping,
         val existingCustomers: List<Customer>,
+        val existingGroups: List<CustomerGroup> = emptyList(),
         @StringRes val errorRes: Int? = null,
     ) : CsvDialogStep
 
@@ -80,6 +82,7 @@ sealed interface CsvDialogStep {
         val table: CsvParsedTable,
         val mapping: CsvColumnMapping,
         val existingCustomers: List<Customer>,
+        val existingGroups: List<CustomerGroup> = emptyList(),
         val includeDuplicates: Boolean,
         val preview: CsvImportPreview,
         @StringRes val errorRes: Int? = null,
@@ -301,7 +304,11 @@ class CsvTransferViewModel(
                         CsvExportType.CUSTOMERS -> {
                             val snapshot = runCatchingSafe { csvStore.readExportSnapshot() }
                                 .getOrElse { return@withContext CsvResult.Failure(CsvTransferError.DatabaseReadFailed) }
-                            CsvExporter.exportCustomersCsv(snapshot.customersWithBalance)
+                            val groupNamesById = snapshot.groups.associate { it.id to it.name }
+                            CsvExporter.exportCustomersCsv(
+                                customersWithBalance = snapshot.customersWithBalance,
+                                groupNamesById = groupNamesById,
+                            )
                         }
                         CsvExportType.LEDGER_ENTRIES -> {
                             val snapshot = runCatchingSafe { csvStore.readExportSnapshot() }
@@ -405,8 +412,20 @@ class CsvTransferViewModel(
                     }.getOrElse {
                         return@withContext CsvResult.Failure(CsvTransferError.DatabaseReadFailed)
                     }
+                    val existingGroups = runCatchingSafe {
+                        csvStore.getAllGroupsForCsv()
+                    }.getOrElse {
+                        return@withContext CsvResult.Failure(CsvTransferError.DatabaseReadFailed)
+                    }
                     val initialMapping = CsvImportAnalyzer.guessInitialMapping(table)
-                    CsvResult.Success(Triple(table, initialMapping, existingCustomers))
+                    CsvResult.Success(
+                        LoadedCsvImportSource(
+                            table = table,
+                            mapping = initialMapping,
+                            existingCustomers = existingCustomers,
+                            existingGroups = existingGroups,
+                        ),
+                    )
                 }
             }
 
@@ -415,14 +434,15 @@ class CsvTransferViewModel(
                 is SubmitAttempt.Executed -> {
                     when (val result = attempt.value) {
                         is CsvResult.Success -> {
-                            val (table, mapping, existingCustomers) = result.value
+                            val loaded = result.value
                             _uiState.update {
                                 it.copy(
                                     step = CsvDialogStep.ImportColumnMapping(
                                         sourceUri = sourceUri,
-                                        table = table,
-                                        mapping = mapping,
-                                        existingCustomers = existingCustomers,
+                                        table = loaded.table,
+                                        mapping = loaded.mapping,
+                                        existingCustomers = loaded.existingCustomers,
+                                        existingGroups = loaded.existingGroups,
                                     ),
                                     busyPhase = null,
                                 )
@@ -521,6 +541,7 @@ class CsvTransferViewModel(
             mapping = current.mapping,
             existingCustomers = current.existingCustomers,
             includeDuplicates = false,
+            existingGroups = current.existingGroups,
         )
         when (analysis) {
             is CsvResult.Failure -> {
@@ -538,6 +559,7 @@ class CsvTransferViewModel(
                             table = current.table,
                             mapping = current.mapping,
                             existingCustomers = current.existingCustomers,
+                            existingGroups = current.existingGroups,
                             includeDuplicates = false,
                             preview = analysis.value,
                         ),
@@ -555,6 +577,7 @@ class CsvTransferViewModel(
             mapping = current.mapping,
             existingCustomers = current.existingCustomers,
             includeDuplicates = includeDuplicates,
+            existingGroups = current.existingGroups,
         )
         when (analysis) {
             is CsvResult.Success -> {
@@ -586,6 +609,7 @@ class CsvTransferViewModel(
                     table = current.table,
                     mapping = current.mapping,
                     existingCustomers = current.existingCustomers,
+                    existingGroups = current.existingGroups,
                 ),
             )
         }
@@ -680,6 +704,13 @@ class CsvTransferViewModel(
         savedStateHandle.remove<String>(KEY_PENDING_EXPORT_TYPE)
         savedStateHandle.remove<Boolean>(KEY_VERIFIED_EMPTY_FOR_DELETION)
     }
+
+    private data class LoadedCsvImportSource(
+        val table: CsvParsedTable,
+        val mapping: CsvColumnMapping,
+        val existingCustomers: List<Customer>,
+        val existingGroups: List<CustomerGroup>,
+    )
 
     companion object {
         internal const val KEY_PENDING_URI = "csv_pending_uri"

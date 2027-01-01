@@ -8,16 +8,34 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 
 @Entity(
+    tableName = "customer_groups",
+    indices = [
+        Index(value = ["name"]),
+    ],
+)
+data class CustomerGroupEntity(
+    @PrimaryKey(autoGenerate = true)
+    @ColumnInfo(name = "id")
+    val id: Long = 0L,
+    @ColumnInfo(name = "name")
+    val name: String,
+    @ColumnInfo(name = "created_at_millis")
+    val createdAtMillis: Long,
+)
+
+@Entity(
     tableName = "customers",
     indices = [
         Index(value = ["name"]),
         Index(value = ["is_archived"]),
+        Index(value = ["group_id"]),
     ],
 )
 data class CustomerEntity(
@@ -42,6 +60,8 @@ data class CustomerEntity(
     val taxOffice: String? = null,
     @ColumnInfo(name = "tax_number")
     val taxNumber: String? = null,
+    @ColumnInfo(name = "group_id")
+    val groupId: Long? = null,
 )
 
 @Entity(
@@ -100,6 +120,12 @@ data class CustomerWithBalanceRow(
     val balanceKurus: Long,
 )
 
+fun CustomerGroupEntity.toDomain(): CustomerGroup = CustomerGroup(
+    id = id,
+    name = name,
+    createdAtMillis = createdAtMillis,
+)
+
 fun CustomerEntity.toDomain(): Customer = Customer(
     id = id,
     name = name,
@@ -111,6 +137,7 @@ fun CustomerEntity.toDomain(): Customer = Customer(
     companyTitle = companyTitle,
     taxOffice = taxOffice,
     taxNumber = taxNumber,
+    groupId = groupId,
 )
 
 fun LedgerEntryEntity.toDomain(): LedgerEntry = LedgerEntry(

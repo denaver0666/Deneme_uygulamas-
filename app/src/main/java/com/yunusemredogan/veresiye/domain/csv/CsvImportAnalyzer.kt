@@ -1,12 +1,14 @@
 package com.yunusemredogan.veresiye.domain.csv
 
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.MoneyParseError
 import com.yunusemredogan.veresiye.domain.logic.MoneyParseResult
 import com.yunusemredogan.veresiye.domain.logic.TurkishMoneyParser
 import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import java.util.Locale
 
@@ -52,6 +54,9 @@ object CsvImportAnalyzer {
     private val TAX_NUMBER_HEADERS = setOf(
         "vergi no", "vergi numarası", "vergi numarasi", "vergi no / tc kimlik no", "vkn", "tckn", "tax number",
     )
+    private val GROUP_HEADERS = setOf(
+        "grup", "müşteri grubu", "musteri grubu", "group", "customer group",
+    )
 
     // Uygulamanın kendi hareket listesi dışa aktarımını tanımlayan zorunlu başlık imzası
     private val LEDGER_EXPORT_REQUIRED_HEADERS = setOf(
@@ -81,6 +86,7 @@ object CsvImportAnalyzer {
         var matchedCompanyTitleIdx: Int? = null
         var matchedTaxOfficeIdx: Int? = null
         var matchedTaxNumberIdx: Int? = null
+        var matchedGroupIdx: Int? = null
 
         normalizedFirst.forEachIndexed { index, header ->
             when {
@@ -91,6 +97,7 @@ object CsvImportAnalyzer {
                 matchedCompanyTitleIdx == null && header in COMPANY_TITLE_HEADERS -> matchedCompanyTitleIdx = index
                 matchedTaxOfficeIdx == null && header in TAX_OFFICE_HEADERS -> matchedTaxOfficeIdx = index
                 matchedTaxNumberIdx == null && header in TAX_NUMBER_HEADERS -> matchedTaxNumberIdx = index
+                matchedGroupIdx == null && header in GROUP_HEADERS -> matchedGroupIdx = index
             }
         }
 
@@ -100,7 +107,8 @@ object CsvImportAnalyzer {
             matchedAccountTypeIdx != null ||
             matchedCompanyTitleIdx != null ||
             matchedTaxOfficeIdx != null ||
-            matchedTaxNumberIdx != null
+            matchedTaxNumberIdx != null ||
+            matchedGroupIdx != null
         val colCount = table.maxColumnCount.coerceAtLeast(1)
 
         val nameCol = matchedNameIdx ?: 0
@@ -117,6 +125,7 @@ object CsvImportAnalyzer {
             companyTitleColumnIndex = matchedCompanyTitleIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
             taxOfficeColumnIndex = matchedTaxOfficeIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
             taxNumberColumnIndex = matchedTaxNumberIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
+            groupColumnIndex = matchedGroupIdx?.takeIf { it in 0 until colCount && it !in usedIndices },
         )
     }
 
@@ -170,6 +179,7 @@ object CsvImportAnalyzer {
         existingCustomers: List<Customer>,
         includeDuplicates: Boolean,
         maxDataRows: Int = CsvCodec.MAX_CSV_DATA_ROWS,
+        existingGroups: List<CustomerGroup> = emptyList(),
     ): CsvResult<CsvImportPreview> {
         if (isLedgerEntriesExportTable(table)) {
             return CsvResult.Failure(CsvTransferError.LedgerEntriesFileNotAllowed)
@@ -305,6 +315,11 @@ object CsvImportAnalyzer {
                 null
             }
 
+            val parsedGroupName = mapping.groupColumnIndex
+                ?.let { row.getOrNull(it) }
+                ?.let { CsvCodec.unescapeImportedFormulaPrefix(it) }
+                ?.let { CustomerGroupValidator.sanitizeForCsvImport(it) }
+
             toImport.add(
                 CsvImportCandidate(
                     sourceLineNumber = lineNumber,
@@ -315,9 +330,16 @@ object CsvImportAnalyzer {
                     companyTitle = parsedCompanyTitle,
                     taxOffice = parsedTaxOffice,
                     taxNumber = parsedTaxNumber,
+                    groupName = parsedGroupName,
                 ),
             )
         }
+
+        val existingGroupKeys = existingGroups
+            .map { CustomerGroupValidator.normalizeForComparison(it.name) }
+            .toSet()
+        val seenNewGroupKeys = HashSet<String>()
+        val newGroupNamesToCreate = ArrayList<String>()
 
         var totalPositiveDebt = 0L
         var totalNegativeCredit = 0L
@@ -326,6 +348,13 @@ object CsvImportAnalyzer {
                 totalPositiveDebt += candidate.balanceKurus
             } else if (candidate.balanceKurus < 0L) {
                 totalNegativeCredit += -candidate.balanceKurus
+            }
+            val groupName = candidate.groupName
+            if (groupName != null) {
+                val normalizedGroupKey = CustomerGroupValidator.normalizeForComparison(groupName)
+                if (normalizedGroupKey !in existingGroupKeys && seenNewGroupKeys.add(normalizedGroupKey)) {
+                    newGroupNamesToCreate.add(groupName)
+                }
             }
         }
 
@@ -336,6 +365,7 @@ object CsvImportAnalyzer {
                 invalidRows = invalidRows,
                 totalPositiveDebtKurus = totalPositiveDebt,
                 totalNegativeCreditKurus = totalNegativeCredit,
+                newGroupNamesToCreate = newGroupNamesToCreate,
             ),
         )
     }

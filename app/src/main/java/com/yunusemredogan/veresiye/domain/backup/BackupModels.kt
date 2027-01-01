@@ -1,6 +1,7 @@
 package com.yunusemredogan.veresiye.domain.backup
 
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import java.util.Calendar
 import java.util.TimeZone
@@ -12,6 +13,7 @@ data class BackupPayload(
     val appVersionName: String,
     val customers: List<Customer>,
     val ledgerEntries: List<LedgerEntry>,
+    val customerGroups: List<CustomerGroup> = emptyList(),
 )
 
 data class BackupSummary(
@@ -45,6 +47,10 @@ enum class PayloadCorruptionReason {
     REVERSAL_AMOUNT_MISMATCH,
     DUPLICATE_REVERSAL_TARGET,
     NON_REVERSAL_HAS_REVERSAL_TARGET,
+    INVALID_GROUP_ID,
+    DUPLICATE_GROUP_ID,
+    INVALID_GROUP_NAME,
+    UNKNOWN_GROUP_REFERENCE,
 }
 
 sealed interface BackupError {

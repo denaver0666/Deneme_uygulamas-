@@ -20,27 +20,32 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,12 +79,15 @@ import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.model.AccountType
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
 import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
+import com.yunusemredogan.veresiye.ui.groups.GroupManagementDialog
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 import com.yunusemredogan.veresiye.ui.settings.SettingsTabContent
+import com.yunusemredogan.veresiye.ui.summary.SummaryTabContent
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @Composable
@@ -91,6 +99,19 @@ fun CustomerListScreen(
     onTabSelected: (MainTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
+    onGroupFilterSelected: (Long?) -> Unit = {},
+    onOpenGroupManagement: () -> Unit = {},
+    onDismissGroupManagement: () -> Unit = {},
+    onNewGroupNameChange: (String) -> Unit = {},
+    onAddGroup: () -> Unit = {},
+    onStartRenameGroup: (CustomerGroup) -> Unit = {},
+    onEditingGroupNameChange: (String) -> Unit = {},
+    onConfirmRenameGroup: () -> Unit = {},
+    onCancelRenameGroup: () -> Unit = {},
+    onRequestDeleteGroup: (CustomerGroup) -> Unit = {},
+    onConfirmDeleteGroup: () -> Unit = {},
+    onCancelDeleteGroup: () -> Unit = {},
+    onOpenOverdueList: () -> Unit = {},
     onOpenAddCustomer: () -> Unit,
     onDismissAddCustomer: () -> Unit,
     onAddCustomerNameChange: (String) -> Unit,
@@ -99,6 +120,10 @@ fun CustomerListScreen(
     onAddCustomerCompanyTitleChange: (String) -> Unit = {},
     onAddCustomerTaxOfficeChange: (String) -> Unit = {},
     onAddCustomerTaxNumberChange: (String) -> Unit = {},
+    onAddCustomerGroupSelected: (Long?) -> Unit = {},
+    onToggleAddFormInlineNewGroup: () -> Unit = {},
+    onAddFormInlineNewGroupNameChange: (String) -> Unit = {},
+    onCreateInlineGroupInAddForm: () -> Unit = {},
     onSaveNewCustomer: () -> Unit,
     onDismissDuplicateWarning: () -> Unit,
     onConfirmDuplicateAdd: () -> Unit,
@@ -233,6 +258,15 @@ fun CustomerListScreen(
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     when (uiState.selectedTab) {
+                        MainTab.SUMMARY -> {
+                            SummaryTabContent(
+                                snapshot = uiState.summarySnapshot,
+                                groupNamesById = uiState.groupNamesById,
+                                isLoaded = uiState.isLoaded,
+                                onOpenOverdueList = onOpenOverdueList,
+                                onCustomerClick = onCustomerClick,
+                            )
+                        }
                         MainTab.SETTINGS -> {
                             SettingsTabContent(
                                 uiState = settingsUiState,
@@ -264,6 +298,8 @@ fun CustomerListScreen(
                                 isBackupBusy = backupUiState.isBusy,
                                 onSearchQueryChange = onSearchQueryChange,
                                 onClearSearch = onClearSearch,
+                                onGroupFilterSelected = onGroupFilterSelected,
+                                onOpenGroupManagement = onOpenGroupManagement,
                                 onCustomerClick = onCustomerClick,
                                 onStartBackup = onStartBackup,
                                 onDismissBackupReminder = onDismissBackupReminder,
@@ -286,6 +322,11 @@ fun CustomerListScreen(
             onCompanyTitleChange = onAddCustomerCompanyTitleChange,
             onTaxOfficeChange = onAddCustomerTaxOfficeChange,
             onTaxNumberChange = onAddCustomerTaxNumberChange,
+            groups = uiState.groups,
+            onGroupSelected = onAddCustomerGroupSelected,
+            onToggleInlineNewGroup = onToggleAddFormInlineNewGroup,
+            onInlineNewGroupNameChange = onAddFormInlineNewGroupNameChange,
+            onCreateInlineNewGroup = onCreateInlineGroupInAddForm,
             onDismiss = onDismissAddCustomer,
             onSave = onSaveNewCustomer,
         )
@@ -297,6 +338,24 @@ fun CustomerListScreen(
             state = duplicateWarning,
             onDismiss = onDismissDuplicateWarning,
             onConfirmProceed = onConfirmDuplicateAdd,
+        )
+    }
+
+    val groupManagementDialog = uiState.groupManagementDialog
+    if (!isAppLocked && groupManagementDialog != null) {
+        GroupManagementDialog(
+            groups = uiState.groups,
+            state = groupManagementDialog,
+            onNewGroupNameChange = onNewGroupNameChange,
+            onAddGroup = onAddGroup,
+            onStartRenameGroup = onStartRenameGroup,
+            onEditingGroupNameChange = onEditingGroupNameChange,
+            onConfirmRenameGroup = onConfirmRenameGroup,
+            onCancelRenameGroup = onCancelRenameGroup,
+            onRequestDeleteGroup = onRequestDeleteGroup,
+            onConfirmDeleteGroup = onConfirmDeleteGroup,
+            onCancelDeleteGroup = onCancelDeleteGroup,
+            onDismiss = onDismissGroupManagement,
         )
     }
 }
@@ -311,6 +370,25 @@ private fun MainBottomNavigationBar(
         modifier = Modifier.testTag("main_bottom_nav"),
     ) {
         NavigationBarItem(
+            selected = selectedTab == MainTab.SUMMARY,
+            onClick = { onTabSelected(MainTab.SUMMARY) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Assessment,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_summary),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_summary"),
+        )
+        NavigationBarItem(
             selected = selectedTab == MainTab.CUSTOMERS,
             onClick = { onTabSelected(MainTab.CUSTOMERS) },
             icon = {
@@ -322,7 +400,9 @@ private fun MainBottomNavigationBar(
             label = {
                 Text(
                     text = stringResource(R.string.nav_tab_customers),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_customers"),
@@ -339,7 +419,9 @@ private fun MainBottomNavigationBar(
             label = {
                 Text(
                     text = stringResource(R.string.nav_tab_archive),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_archive"),
@@ -356,7 +438,9 @@ private fun MainBottomNavigationBar(
             label = {
                 Text(
                     text = stringResource(R.string.nav_tab_settings),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_settings"),
@@ -373,7 +457,9 @@ private fun MainBottomNavigationBar(
             label = {
                 Text(
                     text = stringResource(R.string.nav_tab_about),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_about"),
@@ -391,6 +477,25 @@ private fun MainNavigationRail(
         modifier = Modifier.testTag("main_nav_rail"),
     ) {
         NavigationRailItem(
+            selected = selectedTab == MainTab.SUMMARY,
+            onClick = { onTabSelected(MainTab.SUMMARY) },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.Assessment,
+                    contentDescription = null,
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.nav_tab_summary),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier.testTag("nav_item_summary"),
+        )
+        NavigationRailItem(
             selected = selectedTab == MainTab.CUSTOMERS,
             onClick = { onTabSelected(MainTab.CUSTOMERS) },
             icon = {
@@ -403,6 +508,8 @@ private fun MainNavigationRail(
                 Text(
                     text = stringResource(R.string.nav_tab_customers),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_customers"),
@@ -420,6 +527,8 @@ private fun MainNavigationRail(
                 Text(
                     text = stringResource(R.string.nav_tab_archive),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_archive"),
@@ -437,6 +546,8 @@ private fun MainNavigationRail(
                 Text(
                     text = stringResource(R.string.nav_tab_settings),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_settings"),
@@ -454,6 +565,8 @@ private fun MainNavigationRail(
                 Text(
                     text = stringResource(R.string.nav_tab_about),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier.testTag("nav_item_about"),
@@ -468,6 +581,8 @@ private fun CustomerDirectoryContent(
     isBackupBusy: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
+    onGroupFilterSelected: (Long?) -> Unit,
+    onOpenGroupManagement: () -> Unit,
     onCustomerClick: (Long) -> Unit,
     onStartBackup: () -> Unit,
     onDismissBackupReminder: () -> Unit,
@@ -501,7 +616,7 @@ private fun CustomerDirectoryContent(
             start = 16.dp,
             end = 16.dp,
             top = 12.dp,
-            bottom = if (isArchiveTab) 24.dp else 96.dp,
+            bottom = if (isArchiveTab) 24.dp else 120.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -580,10 +695,67 @@ private fun CustomerDirectoryContent(
             )
         }
 
+        if (!isArchiveTab) {
+            item(key = "group_filter_row") {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("customer_group_filter_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item(key = "filter_all") {
+                        FilterChip(
+                            selected = uiState.selectedGroupId == null,
+                            onClick = { onGroupFilterSelected(null) },
+                            label = { Text(stringResource(R.string.group_filter_all)) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("group_filter_all_chip"),
+                        )
+                    }
+                    items(
+                        items = uiState.groups,
+                        key = { "group_${it.id}" },
+                    ) { group ->
+                        FilterChip(
+                            selected = uiState.selectedGroupId == group.id,
+                            onClick = {
+                                onGroupFilterSelected(
+                                    if (uiState.selectedGroupId == group.id) null else group.id,
+                                )
+                            },
+                            label = { Text(group.name) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("group_filter_chip_${group.id}"),
+                        )
+                    }
+                    item(key = "manage_groups") {
+                        AssistChip(
+                            onClick = onOpenGroupManagement,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Label,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.action_manage_groups)) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("manage_groups_chip"),
+                        )
+                    }
+                }
+            }
+        }
+
         if (uiState.isLoaded && uiState.visibleCustomers.isEmpty()) {
             item(key = "empty_state") {
                 EmptyCustomersCard(
                     hasSearchQuery = uiState.searchQuery.isNotBlank(),
+                    hasGroupFilter = !isArchiveTab && uiState.selectedGroupId != null,
                     showArchived = isArchiveTab,
                 )
             }
@@ -594,6 +766,7 @@ private fun CustomerDirectoryContent(
             ) { item ->
                 CustomerListCard(
                     item = item,
+                    groupName = item.customer.groupId?.let { uiState.groupNamesById[it] },
                     onClick = { onCustomerClick(item.customer.id) },
                 )
             }
@@ -825,6 +998,7 @@ internal const val CUSTOMER_CARD_NAME_MAX_LINES = 2
 @Composable
 internal fun CustomerListCard(
     item: CustomerWithBalance,
+    groupName: String? = null,
     onClick: () -> Unit,
 ) {
     val semanticColors = VeresiyeTheme.semanticColors
@@ -994,6 +1168,20 @@ internal fun CustomerListCard(
                             )
                         }
                     }
+                    if (groupName != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.testTag("customer_card_group_badge_${item.customer.id}"),
+                        ) {
+                            Text(
+                                text = groupName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
                     if (item.customer.isArchived) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
@@ -1024,15 +1212,18 @@ internal fun CustomerListCard(
 @Composable
 private fun EmptyCustomersCard(
     hasSearchQuery: Boolean,
+    hasGroupFilter: Boolean,
     showArchived: Boolean,
 ) {
     val titleRes = when {
         hasSearchQuery -> R.string.empty_search_results_title
+        hasGroupFilter -> R.string.empty_group_filter_title
         showArchived -> R.string.empty_archived_customers_title
         else -> R.string.empty_active_customers_title
     }
     val descRes = when {
         hasSearchQuery -> R.string.empty_search_results_desc
+        hasGroupFilter -> R.string.empty_group_filter_desc
         showArchived -> R.string.empty_archived_customers_desc
         else -> R.string.empty_active_customers_desc
     }

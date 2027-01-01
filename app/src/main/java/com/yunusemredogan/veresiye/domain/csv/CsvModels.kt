@@ -41,6 +41,7 @@ data class CsvColumnMapping(
     val companyTitleColumnIndex: Int? = null,
     val taxOfficeColumnIndex: Int? = null,
     val taxNumberColumnIndex: Int? = null,
+    val groupColumnIndex: Int? = null,
 )
 
 data class CsvImportCandidate(
@@ -52,6 +53,7 @@ data class CsvImportCandidate(
     val companyTitle: String? = null,
     val taxOffice: String? = null,
     val taxNumber: String? = null,
+    val groupName: String? = null,
 )
 
 enum class CsvSkippedReason {
@@ -87,10 +89,12 @@ data class CsvImportPreview(
     val invalidRows: List<CsvInvalidRow>,
     val totalPositiveDebtKurus: Long,
     val totalNegativeCreditKurus: Long,
+    val newGroupNamesToCreate: List<String> = emptyList(),
 ) {
     val importableCount: Int get() = toImport.size
     val skippedCount: Int get() = skippedDuplicates.size
     val invalidCount: Int get() = invalidRows.size
+    val newGroupCount: Int get() = newGroupNamesToCreate.size
 }
 
 sealed interface CsvTransferError {

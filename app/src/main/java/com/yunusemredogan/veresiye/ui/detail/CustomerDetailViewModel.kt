@@ -22,8 +22,10 @@ import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
 import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
+import com.yunusemredogan.veresiye.domain.model.GroupMutationResult
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.PaymentMethod
@@ -34,6 +36,7 @@ import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import com.yunusemredogan.veresiye.domain.statement.StatementCalculator
 import com.yunusemredogan.veresiye.domain.statement.StatementPeriodType
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialogState
+import com.yunusemredogan.veresiye.ui.customers.CustomerListViewModel
 import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,6 +113,8 @@ data class DetailSnackbarMessage(
 data class CustomerDetailUiState(
     val isLoaded: Boolean = false,
     val customer: Customer? = null,
+    val groups: List<CustomerGroup> = emptyList(),
+    val customerGroupName: String? = null,
     val balanceKurus: Long = 0L,
     val entries: List<LedgerEntry> = emptyList(),
     val reversedEntryIds: Set<Long> = emptySet(),
@@ -143,6 +148,7 @@ class CustomerDetailViewModel(
 
     private val dialogs = MutableStateFlow(CustomerDetailDialogs())
     private val mutationSubmitter = SingleFlightSubmitter()
+    private val groupSubmitter = SingleFlightSubmitter()
 
     @Volatile
     private var latestBalanceKurus: Long = 0L
@@ -156,15 +162,19 @@ class CustomerDetailViewModel(
         repository.observeCustomersWithBalance(includeArchived = true).onEach { list ->
             latestAllCustomers = list.map { it.customer }
         },
+        repository.observeGroups(),
         dialogs,
-    ) { customer, entries, _, dialogState ->
+    ) { customer, entries, _, groups, dialogState ->
         val balance = BalanceCalculator.calculateCustomerBalanceKurus(entries)
         latestBalanceKurus = balance
         val reversedIds = entries.mapNotNull { it.reversesEntryId }.toSet()
+        val groupName = customer?.groupId?.let { gid -> groups.firstOrNull { it.id == gid }?.name }
 
         CustomerDetailUiState(
             isLoaded = true,
             customer = customer,
+            groups = groups,
+            customerGroupName = groupName,
             balanceKurus = balance,
             entries = entries,
             reversedEntryIds = reversedIds,
@@ -1149,6 +1159,7 @@ class CustomerDetailViewModel(
                     companyTitle = customer.companyTitle.orEmpty(),
                     taxOffice = customer.taxOffice.orEmpty(),
                     taxNumber = customer.taxNumber.orEmpty(),
+                    selectedGroupId = customer.groupId,
                 ),
                 duplicateEditWarning = null,
             )
@@ -1230,6 +1241,97 @@ class CustomerDetailViewModel(
         }
     }
 
+    fun onEditCustomerGroupSelected(groupId: Long?) {
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    selectedGroupId = groupId,
+                    submitErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onToggleEditFormInlineNewGroup() {
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    showInlineNewGroup = !current.showInlineNewGroup,
+                    inlineNewGroupName = "",
+                    inlineNewGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditFormInlineNewGroupNameChange(name: String) {
+        dialogs.update { state ->
+            val current = state.editCustomerDialog ?: return@update state
+            state.copy(
+                editCustomerDialog = current.copy(
+                    inlineNewGroupName = name,
+                    inlineNewGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onCreateInlineGroupInEditForm() {
+        val dialog = dialogs.value.editCustomerDialog ?: return
+        val rawName = dialog.inlineNewGroupName
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = groupSubmitter.runIfIdle {
+                runCatchingSafe {
+                    repository.addGroup(name = rawName, nowMillis = nowProvider())
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { res ->
+                        when (res) {
+                            is GroupMutationResult.Success -> {
+                                dialogs.update { state ->
+                                    val current = state.editCustomerDialog ?: return@update state
+                                    state.copy(
+                                        editCustomerDialog = current.copy(
+                                            selectedGroupId = res.groupId,
+                                            showInlineNewGroup = false,
+                                            inlineNewGroupName = "",
+                                            inlineNewGroupErrorRes = null,
+                                        ),
+                                    )
+                                }
+                            }
+                            is GroupMutationResult.ValidationError -> {
+                                dialogs.update { state ->
+                                    val current = state.editCustomerDialog ?: return@update state
+                                    state.copy(
+                                        editCustomerDialog = current.copy(
+                                            inlineNewGroupErrorRes = CustomerListViewModel.mapGroupValidationError(res.error),
+                                        ),
+                                    )
+                                }
+                            }
+                            GroupMutationResult.GroupNotFound -> Unit
+                        }
+                    },
+                    onFailure = {
+                        dialogs.update { state ->
+                            val current = state.editCustomerDialog ?: return@update state
+                            state.copy(
+                                editCustomerDialog = current.copy(
+                                    inlineNewGroupErrorRes = R.string.error_database_write_failed,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     fun dismissDuplicateEditWarning() {
         dialogs.update { it.copy(duplicateEditWarning = null) }
     }
@@ -1290,11 +1392,12 @@ class CustomerDetailViewModel(
                         customerId = customerId,
                         name = cleanName,
                         phone = dialog.phone,
+                        nowMillis = nowMillis,
                         accountType = dialog.accountType,
                         companyTitle = if (isCompany) dialog.companyTitle else null,
                         taxOffice = if (isCompany) dialog.taxOffice else null,
                         taxNumber = if (isCompany) dialog.taxNumber else null,
-                        nowMillis = nowMillis,
+                        groupId = dialog.selectedGroupId,
                     )
                 }
             }

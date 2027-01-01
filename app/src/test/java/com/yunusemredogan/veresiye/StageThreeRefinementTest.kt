@@ -404,8 +404,36 @@ class StageThreeRefinementTest {
 
         override fun observeActiveTotalReceivableKurus(): Flow<Long> = MutableStateFlow(0L)
 
+        override fun observeActiveCustomerEntries(): Flow<List<LedgerEntry>> = entriesFlow
+
+        override fun observeGroups(): Flow<List<com.yunusemredogan.veresiye.domain.model.CustomerGroup>> =
+            MutableStateFlow(emptyList())
+
         override suspend fun getCustomerBalanceKurus(customerId: Long): Long {
             return entriesFlow.value.filter { it.customerId == customerId }.sumOf { it.signedAmountKurus }
+        }
+
+        override suspend fun addGroup(
+            name: String,
+            nowMillis: Long,
+        ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult {
+            failIfConfigured()
+            return com.yunusemredogan.veresiye.domain.model.GroupMutationResult.Success(nextId++)
+        }
+
+        override suspend fun renameGroup(
+            groupId: Long,
+            newName: String,
+        ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult {
+            failIfConfigured()
+            return com.yunusemredogan.veresiye.domain.model.GroupMutationResult.Success(groupId)
+        }
+
+        override suspend fun deleteGroup(
+            groupId: Long,
+        ): com.yunusemredogan.veresiye.domain.model.DeleteGroupResult {
+            failIfConfigured()
+            return com.yunusemredogan.veresiye.domain.model.DeleteGroupResult.Deleted
         }
 
         override suspend fun addCustomer(
@@ -416,6 +444,7 @@ class StageThreeRefinementTest {
             companyTitle: String?,
             taxOffice: String?,
             taxNumber: String?,
+            groupId: Long?,
         ): CustomerMutationResult {
             failIfConfigured()
             val id = nextId++
@@ -430,6 +459,7 @@ class StageThreeRefinementTest {
                 companyTitle = companyTitle,
                 taxOffice = taxOffice,
                 taxNumber = taxNumber,
+                groupId = groupId,
             )
             return CustomerMutationResult.Success(id)
         }
@@ -443,6 +473,7 @@ class StageThreeRefinementTest {
             companyTitle: String?,
             taxOffice: String?,
             taxNumber: String?,
+            groupId: Long?,
         ): CustomerMutationResult {
             failIfConfigured()
             customersFlow.value = customersFlow.value.map {
@@ -454,6 +485,7 @@ class StageThreeRefinementTest {
                         companyTitle = companyTitle,
                         taxOffice = taxOffice,
                         taxNumber = taxNumber,
+                        groupId = groupId,
                         updatedAtMillis = nowMillis,
                     )
                 } else {

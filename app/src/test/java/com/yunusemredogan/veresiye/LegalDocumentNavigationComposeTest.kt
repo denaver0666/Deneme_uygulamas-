@@ -173,7 +173,26 @@ class LegalDocumentNavigationComposeTest {
 
         override fun observeActiveTotalReceivableKurus(): Flow<Long> = flowOf(0L)
 
+        override fun observeActiveCustomerEntries(): Flow<List<LedgerEntry>> = flowOf(emptyList())
+
+        override fun observeGroups(): Flow<List<com.yunusemredogan.veresiye.domain.model.CustomerGroup>> =
+            flowOf(emptyList())
+
         override suspend fun getCustomerBalanceKurus(customerId: Long): Long = 0L
+
+        override suspend fun addGroup(
+            name: String,
+            nowMillis: Long,
+        ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult = error("Kullanılmıyor")
+
+        override suspend fun renameGroup(
+            groupId: Long,
+            newName: String,
+        ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult = error("Kullanılmıyor")
+
+        override suspend fun deleteGroup(
+            groupId: Long,
+        ): com.yunusemredogan.veresiye.domain.model.DeleteGroupResult = error("Kullanılmıyor")
 
         override suspend fun addCustomer(
             name: String,
@@ -183,6 +202,7 @@ class LegalDocumentNavigationComposeTest {
             companyTitle: String?,
             taxOffice: String?,
             taxNumber: String?,
+            groupId: Long?,
         ): CustomerMutationResult = error("Kullanılmıyor")
 
         override suspend fun updateCustomer(
@@ -194,6 +214,7 @@ class LegalDocumentNavigationComposeTest {
             companyTitle: String?,
             taxOffice: String?,
             taxNumber: String?,
+            groupId: Long?,
         ): CustomerMutationResult = error("Kullanılmıyor")
 
         override suspend fun archiveCustomer(

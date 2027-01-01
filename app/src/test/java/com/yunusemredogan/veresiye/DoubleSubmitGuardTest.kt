@@ -189,7 +189,29 @@ class DoubleSubmitGuardTest {
 
         override fun observeActiveTotalReceivableKurus(): Flow<Long> = MutableStateFlow(0L)
 
+        override fun observeActiveCustomerEntries(): Flow<List<LedgerEntry>> = entries
+
+        override fun observeGroups(): Flow<List<com.yunusemredogan.veresiye.domain.model.CustomerGroup>> =
+            MutableStateFlow(emptyList())
+
         override suspend fun getCustomerBalanceKurus(customerId: Long): Long = 0L
+
+        override suspend fun addGroup(
+            name: String,
+            nowMillis: Long,
+        ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult =
+            com.yunusemredogan.veresiye.domain.model.GroupMutationResult.Success(1L)
+
+        override suspend fun renameGroup(
+            groupId: Long,
+            newName: String,
+        ): com.yunusemredogan.veresiye.domain.model.GroupMutationResult =
+            com.yunusemredogan.veresiye.domain.model.GroupMutationResult.Success(groupId)
+
+        override suspend fun deleteGroup(
+            groupId: Long,
+        ): com.yunusemredogan.veresiye.domain.model.DeleteGroupResult =
+            com.yunusemredogan.veresiye.domain.model.DeleteGroupResult.Deleted
 
         override suspend fun addCustomer(
             name: String,
@@ -199,6 +221,7 @@ class DoubleSubmitGuardTest {
             companyTitle: String?,
             taxOffice: String?,
             taxNumber: String?,
+            groupId: Long?,
         ): CustomerMutationResult {
             addCustomerCallCount.incrementAndGet()
             writeGate.await()
@@ -214,6 +237,7 @@ class DoubleSubmitGuardTest {
             companyTitle: String?,
             taxOffice: String?,
             taxNumber: String?,
+            groupId: Long?,
         ): CustomerMutationResult = CustomerMutationResult.Success(customerId)
 
         override suspend fun archiveCustomer(customerId: Long, nowMillis: Long): ArchiveCustomerResult =

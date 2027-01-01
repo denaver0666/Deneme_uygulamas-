@@ -159,7 +159,10 @@ object VeresiyeDatabaseProvider {
                 databaseName,
             )
                 .openHelperFactory(factory)
-                .addMigrations(VeresiyeDatabase.MIGRATION_1_2)
+                .addMigrations(
+                    VeresiyeDatabase.MIGRATION_1_2,
+                    VeresiyeDatabase.MIGRATION_2_3,
+                )
                 .build()
 
             // Veritabanını hemen açarak şifre çözme ve şema bütünlüğünü başlangıçta doğrula.

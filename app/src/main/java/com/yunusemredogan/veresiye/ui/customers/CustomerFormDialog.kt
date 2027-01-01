@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,18 +16,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,7 +41,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.model.AccountType
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.TaxNumberValidator
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
@@ -50,6 +59,7 @@ data class DuplicateCustomerWarningState(
  * Ad Soyad (zorunlu), Telefon (isteğe bağlı), Hesap Türü (Şahıs / Firma) ve Firma seçilince
  * isteğe bağlı firma unvanı, vergi dairesi ve vergi/TC no alanlarını içerir.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomerFormDialog(
     @StringRes titleRes: Int,
@@ -60,6 +70,11 @@ fun CustomerFormDialog(
     onCompanyTitleChange: (String) -> Unit = {},
     onTaxOfficeChange: (String) -> Unit = {},
     onTaxNumberChange: (String) -> Unit = {},
+    groups: List<CustomerGroup> = emptyList(),
+    onGroupSelected: (Long?) -> Unit = {},
+    onToggleInlineNewGroup: () -> Unit = {},
+    onInlineNewGroupNameChange: (String) -> Unit = {},
+    onCreateInlineNewGroup: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -321,6 +336,99 @@ fun CustomerFormDialog(
                             .fillMaxWidth()
                             .testTag("customer_tax_number_input"),
                     )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.field_customer_group_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = state.selectedGroupId == null,
+                            onClick = { if (!state.isSubmitting) onGroupSelected(null) },
+                            enabled = !state.isSubmitting,
+                            label = { Text(stringResource(R.string.group_option_none)) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("customer_group_none_chip"),
+                        )
+                        groups.forEach { group ->
+                            FilterChip(
+                                selected = state.selectedGroupId == group.id,
+                                onClick = { if (!state.isSubmitting) onGroupSelected(group.id) },
+                                enabled = !state.isSubmitting,
+                                label = { Text(group.name) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("customer_group_chip_${group.id}"),
+                            )
+                        }
+                        AssistChip(
+                            onClick = { if (!state.isSubmitting) onToggleInlineNewGroup() },
+                            enabled = !state.isSubmitting,
+                            label = { Text(stringResource(R.string.action_add_group_inline)) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("customer_group_add_inline_button"),
+                        )
+                    }
+
+                    if (state.showInlineNewGroup) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = state.inlineNewGroupName,
+                                onValueChange = { raw ->
+                                    onInlineNewGroupNameChange(raw.take(CustomerGroupValidator.MAX_NAME_LENGTH + 5))
+                                },
+                                enabled = !state.isSubmitting,
+                                singleLine = true,
+                                isError = state.inlineNewGroupErrorRes != null,
+                                label = { Text(stringResource(R.string.field_group_name_label)) },
+                                placeholder = { Text(stringResource(R.string.field_group_name_placeholder)) },
+                                supportingText = state.inlineNewGroupErrorRes?.let { errRes ->
+                                    {
+                                        Text(
+                                            text = stringResource(errRes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("customer_group_inline_input"),
+                            )
+                            Button(
+                                onClick = onCreateInlineNewGroup,
+                                enabled = !state.isSubmitting,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .heightIn(min = 52.dp)
+                                    .testTag("customer_group_inline_save_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.action_add_group),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         },

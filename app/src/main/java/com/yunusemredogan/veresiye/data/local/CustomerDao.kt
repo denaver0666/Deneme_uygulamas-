@@ -24,6 +24,7 @@ interface CustomerDao {
             company_title = :companyTitle,
             tax_office = :taxOffice,
             tax_number = :taxNumber,
+            group_id = :groupId,
             updated_at_millis = :updatedAtMillis
         WHERE id = :customerId
         """,
@@ -36,8 +37,12 @@ interface CustomerDao {
         companyTitle: String?,
         taxOffice: String?,
         taxNumber: String?,
+        groupId: Long?,
         updatedAtMillis: Long,
     ): Int
+
+    @Query("UPDATE customers SET group_id = NULL WHERE group_id = :groupId")
+    suspend fun clearGroupForCustomers(groupId: Long): Int
 
     @Query(
         """

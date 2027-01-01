@@ -3,6 +3,8 @@ package com.yunusemredogan.veresiye.data.local
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidationResult
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.logic.DateValidationError
 import com.yunusemredogan.veresiye.domain.logic.DateValidationResult
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
@@ -12,9 +14,12 @@ import com.yunusemredogan.veresiye.domain.model.ArchiveCustomerResult
 import com.yunusemredogan.veresiye.domain.model.CappedPaymentResult
 import com.yunusemredogan.veresiye.domain.model.CorrectionResult
 import com.yunusemredogan.veresiye.domain.model.Customer
+import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerMutationResult
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
+import com.yunusemredogan.veresiye.domain.model.DeleteGroupResult
 import com.yunusemredogan.veresiye.domain.model.EntryMutationResult
+import com.yunusemredogan.veresiye.domain.model.GroupMutationResult
 import com.yunusemredogan.veresiye.domain.model.LedgerEntry
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.PaymentMethod
@@ -44,6 +49,7 @@ class LocalLedgerRepository(
     private val database: VeresiyeDatabase,
 ) : LedgerRepository, LedgerBackupStore, LedgerCsvStore {
 
+    private val customerGroupDao: CustomerGroupDao = database.customerGroupDao()
     private val customerDao: CustomerDao = database.customerDao()
     private val ledgerEntryDao: LedgerEntryDao = database.ledgerEntryDao()
 
@@ -67,8 +73,82 @@ class LocalLedgerRepository(
         return customerDao.observeActiveTotalReceivableKurus()
     }
 
+    override fun observeActiveCustomerEntries(): Flow<List<LedgerEntry>> {
+        return ledgerEntryDao.observeActiveCustomerEntries().map { rows ->
+            rows.map { it.toDomain() }
+        }
+    }
+
+    override fun observeGroups(): Flow<List<CustomerGroup>> {
+        return customerGroupDao.observeAllGroups().map { rows ->
+            CustomerGroupValidator.sortGroupsTurkish(rows.map { it.toDomain() })
+        }
+    }
+
     override suspend fun getCustomerBalanceKurus(customerId: Long): Long {
         return ledgerEntryDao.getCustomerBalanceKurus(customerId)
+    }
+
+    override suspend fun addGroup(
+        name: String,
+        nowMillis: Long,
+    ): GroupMutationResult {
+        return database.withTransaction {
+            val existingGroups = customerGroupDao.getAllGroupsOnce().map { it.toDomain() }
+            when (val validation = CustomerGroupValidator.validate(name, existingGroups)) {
+                is CustomerGroupValidationResult.Invalid -> {
+                    GroupMutationResult.ValidationError(validation.error)
+                }
+                is CustomerGroupValidationResult.Valid -> {
+                    val newId = customerGroupDao.insertGroup(
+                        CustomerGroupEntity(
+                            name = validation.normalizedName,
+                            createdAtMillis = nowMillis,
+                        ),
+                    )
+                    GroupMutationResult.Success(newId)
+                }
+            }
+        }
+    }
+
+    override suspend fun renameGroup(
+        groupId: Long,
+        newName: String,
+    ): GroupMutationResult {
+        return database.withTransaction {
+            customerGroupDao.getGroupById(groupId)
+                ?: return@withTransaction GroupMutationResult.GroupNotFound
+            val existingGroups = customerGroupDao.getAllGroupsOnce().map { it.toDomain() }
+            when (
+                val validation = CustomerGroupValidator.validate(
+                    rawName = newName,
+                    existingGroups = existingGroups,
+                    excludingGroupId = groupId,
+                )
+            ) {
+                is CustomerGroupValidationResult.Invalid -> {
+                    GroupMutationResult.ValidationError(validation.error)
+                }
+                is CustomerGroupValidationResult.Valid -> {
+                    customerGroupDao.updateGroupName(groupId, validation.normalizedName)
+                    GroupMutationResult.Success(groupId)
+                }
+            }
+        }
+    }
+
+    override suspend fun deleteGroup(
+        groupId: Long,
+    ): DeleteGroupResult {
+        return database.withTransaction {
+            customerGroupDao.getGroupById(groupId)
+                ?: return@withTransaction DeleteGroupResult.GroupNotFound
+            // Müşteriler ve hareketleri ASLA silinmez; yalnızca grup bağlantısı NULL yapılır.
+            customerDao.clearGroupForCustomers(groupId)
+            customerGroupDao.deleteGroupById(groupId)
+            DeleteGroupResult.Deleted
+        }
     }
 
     override suspend fun addCustomer(
@@ -79,6 +159,7 @@ class LocalLedgerRepository(
         companyTitle: String?,
         taxOffice: String?,
         taxNumber: String?,
+        groupId: Long?,
     ): CustomerMutationResult {
         val cleanName = BalanceCalculator.normalizeCustomerName(name)
             ?: return CustomerMutationResult.ValidationError(ValidationReason.CUSTOMER_NAME_BLANK)
@@ -86,6 +167,7 @@ class LocalLedgerRepository(
         val normalizedCompany = normalizeCompanyFields(accountType, companyTitle, taxOffice, taxNumber)
 
         val newId = database.withTransaction {
+            val resolvedGroupId = groupId?.takeIf { customerGroupDao.getGroupById(it) != null }
             customerDao.insertCustomer(
                 CustomerEntity(
                     name = cleanName,
@@ -97,6 +179,7 @@ class LocalLedgerRepository(
                     companyTitle = normalizedCompany.companyTitle,
                     taxOffice = normalizedCompany.taxOffice,
                     taxNumber = normalizedCompany.taxNumber,
+                    groupId = resolvedGroupId,
                 ),
             )
         }
@@ -112,6 +195,7 @@ class LocalLedgerRepository(
         companyTitle: String?,
         taxOffice: String?,
         taxNumber: String?,
+        groupId: Long?,
     ): CustomerMutationResult {
         val cleanName = BalanceCalculator.normalizeCustomerName(name)
             ?: return CustomerMutationResult.ValidationError(ValidationReason.CUSTOMER_NAME_BLANK)
@@ -121,6 +205,7 @@ class LocalLedgerRepository(
         return database.withTransaction {
             val existing = customerDao.getCustomerById(customerId)
                 ?: return@withTransaction CustomerMutationResult.CustomerNotFound
+            val resolvedGroupId = groupId?.takeIf { customerGroupDao.getGroupById(it) != null }
             customerDao.updateCustomerDetails(
                 customerId = existing.id,
                 name = cleanName,
@@ -129,6 +214,7 @@ class LocalLedgerRepository(
                 companyTitle = normalizedCompany.companyTitle,
                 taxOffice = normalizedCompany.taxOffice,
                 taxNumber = normalizedCompany.taxNumber,
+                groupId = resolvedGroupId,
                 updatedAtMillis = nowMillis,
             )
             CustomerMutationResult.Success(existing.id)
@@ -605,6 +691,7 @@ class LocalLedgerRepository(
         appVersionName: String,
     ): BackupPayload {
         return database.withTransaction {
+            val groups = customerGroupDao.getAllGroupsForBackup().map { it.toDomain() }
             val customers = customerDao.getAllCustomersForBackup().map { it.toDomain() }
             val entries = ledgerEntryDao.getAllEntriesForBackup().map { it.toDomain() }
             BackupPayload(
@@ -614,6 +701,7 @@ class LocalLedgerRepository(
                 appVersionName = appVersionName,
                 customers = customers,
                 ledgerEntries = entries,
+                customerGroups = groups,
             )
         }
     }
@@ -646,6 +734,16 @@ class LocalLedgerRepository(
             is BackupCryptoResult.Success -> Unit
         }
 
+        val groupEntities = payload.customerGroups
+            .sortedBy { it.id }
+            .map { group ->
+                CustomerGroupEntity(
+                    id = group.id,
+                    name = group.name.trim(),
+                    createdAtMillis = group.createdAtMillis,
+                )
+            }
+
         val customerEntities = payload.customers
             .sortedBy { it.id }
             .map { customer ->
@@ -666,6 +764,7 @@ class LocalLedgerRepository(
                     companyTitle = normalizedCompany.companyTitle,
                     taxOffice = normalizedCompany.taxOffice,
                     taxNumber = normalizedCompany.taxNumber,
+                    groupId = customer.groupId,
                 )
             }
 
@@ -680,11 +779,15 @@ class LocalLedgerRepository(
             .map { it.toEntity() }
 
         database.withTransaction {
-            // Foreign key (ON DELETE RESTRICT) nedeniyle önce iptal kayıtları, sonra diğer hareketler, en son müşteriler silinir.
+            // Foreign key (ON DELETE RESTRICT) nedeniyle önce iptal kayıtları, sonra diğer hareketler, sonra müşteriler ve gruplar silinir.
             ledgerEntryDao.deleteAllReversalEntriesForRestore()
             ledgerEntryDao.deleteAllRemainingEntriesForRestore()
             customerDao.deleteAllCustomersForRestore()
+            customerGroupDao.deleteAllGroupsForRestore()
 
+            if (groupEntities.isNotEmpty()) {
+                customerGroupDao.insertGroupsForRestore(groupEntities)
+            }
             if (customerEntities.isNotEmpty()) {
                 customerDao.insertCustomersForRestore(customerEntities)
             }
@@ -701,6 +804,9 @@ class LocalLedgerRepository(
 
     override suspend fun readExportSnapshot(): CsvExportSnapshot {
         return database.withTransaction {
+            val groups = CustomerGroupValidator.sortGroupsTurkish(
+                customerGroupDao.getAllGroupsForBackup().map { it.toDomain() },
+            )
             val customers = customerDao.getAllCustomersForBackup().map { it.toDomain() }
             val entries = ledgerEntryDao.getAllEntriesForBackup().map { it.toDomain() }
             val balanceByCustomerId = HashMap<Long, Long>(customers.size)
@@ -718,12 +824,19 @@ class LocalLedgerRepository(
                 customers = customers,
                 customersWithBalance = customersWithBalance,
                 entries = entries,
+                groups = groups,
             )
         }
     }
 
     override suspend fun getAllCustomersForDuplicateCheck(): List<Customer> {
         return customerDao.getAllCustomersForBackup().map { it.toDomain() }
+    }
+
+    override suspend fun getAllGroupsForCsv(): List<CustomerGroup> {
+        return CustomerGroupValidator.sortGroupsTurkish(
+            customerGroupDao.getAllGroupsOnce().map { it.toDomain() },
+        )
     }
 
     override suspend fun getCurrentRecordCountsForCsv(): LedgerRecordCounts {
@@ -757,6 +870,12 @@ class LocalLedgerRepository(
         val normalizedEntryDate = LedgerDateUtil.normalizePickerUtcMillis(entryDateUtcMidnightMillis)
 
         return database.withTransaction {
+            val groupIdByNormalizedName = HashMap<String, Long>()
+            for (existingGroup in customerGroupDao.getAllGroupsOnce()) {
+                groupIdByNormalizedName[CustomerGroupValidator.normalizeForComparison(existingGroup.name)] =
+                    existingGroup.id
+            }
+
             var addedCount = 0
             for (candidate in candidates) {
                 val cleanName = BalanceCalculator.normalizeCustomerName(candidate.name)
@@ -769,6 +888,24 @@ class LocalLedgerRepository(
                     taxOffice = candidate.taxOffice,
                     taxNumber = candidate.taxNumber,
                 )
+
+                val sanitizedGroupName = CustomerGroupValidator.sanitizeForCsvImport(candidate.groupName)
+                val resolvedGroupId = if (sanitizedGroupName != null) {
+                    val normalizedGroupKey = CustomerGroupValidator.normalizeForComparison(sanitizedGroupName)
+                    groupIdByNormalizedName[normalizedGroupKey] ?: run {
+                        val createdGroupId = customerGroupDao.insertGroup(
+                            CustomerGroupEntity(
+                                name = sanitizedGroupName,
+                                createdAtMillis = nowMillis,
+                            ),
+                        )
+                        groupIdByNormalizedName[normalizedGroupKey] = createdGroupId
+                        createdGroupId
+                    }
+                } else {
+                    null
+                }
+
                 val newCustomerId = customerDao.insertCustomer(
                     CustomerEntity(
                         name = cleanName,
@@ -780,6 +917,7 @@ class LocalLedgerRepository(
                         companyTitle = normalizedCompany.companyTitle,
                         taxOffice = normalizedCompany.taxOffice,
                         taxNumber = normalizedCompany.taxNumber,
+                        groupId = resolvedGroupId,
                     ),
                 )
 
