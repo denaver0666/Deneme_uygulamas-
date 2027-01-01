@@ -38,18 +38,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
+import com.yunusemredogan.veresiye.domain.logic.TurkishAmountInputFormatter
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.PaymentMethod
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
@@ -209,9 +216,44 @@ fun EntryFormDialog(
                     }
                 }
 
+                var amountFieldValue by remember(state.mode) {
+                    mutableStateOf(
+                        TextFieldValue(
+                            text = state.amountInput,
+                            selection = TextRange(state.amountInput.length),
+                        ),
+                    )
+                }
+                LaunchedEffect(state.amountInput) {
+                    if (amountFieldValue.text != state.amountInput) {
+                        amountFieldValue = TextFieldValue(
+                            text = state.amountInput,
+                            selection = TextRange(state.amountInput.length),
+                        )
+                    }
+                }
+
                 OutlinedTextField(
-                    value = state.amountInput,
-                    onValueChange = onAmountChange,
+                    value = amountFieldValue,
+                    onValueChange = { incoming ->
+                        if (incoming.text == amountFieldValue.text) {
+                            amountFieldValue = incoming
+                        } else {
+                            val formatted = TurkishAmountInputFormatter.formatWithCursor(
+                                previousText = amountFieldValue.text,
+                                previousCursor = amountFieldValue.selection.end,
+                                newText = incoming.text,
+                                newCursor = incoming.selection.end,
+                            )
+                            amountFieldValue = TextFieldValue(
+                                text = formatted.text,
+                                selection = TextRange(formatted.cursorOffset),
+                            )
+                            if (formatted.text != state.amountInput) {
+                                onAmountChange(formatted.text)
+                            }
+                        }
+                    },
                     enabled = !state.isSubmitting,
                     singleLine = true,
                     isError = state.amountErrorRes != null,

@@ -48,6 +48,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -83,7 +84,7 @@ import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
 import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
-import com.yunusemredogan.veresiye.ui.groups.GroupManagementDialog
+import com.yunusemredogan.veresiye.ui.groups.GroupsBottomSheet
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
 import com.yunusemredogan.veresiye.ui.settings.SettingsTabContent
@@ -100,8 +101,10 @@ fun CustomerListScreen(
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onGroupFilterSelected: (Long?) -> Unit = {},
+    onSelectGroupFilterFromSheet: (Long?) -> Unit = onGroupFilterSelected,
     onOpenGroupManagement: () -> Unit = {},
     onDismissGroupManagement: () -> Unit = {},
+    onToggleGroupSheetNewGroup: () -> Unit = {},
     onNewGroupNameChange: (String) -> Unit = {},
     onAddGroup: () -> Unit = {},
     onStartRenameGroup: (CustomerGroup) -> Unit = {},
@@ -343,9 +346,12 @@ fun CustomerListScreen(
 
     val groupManagementDialog = uiState.groupManagementDialog
     if (!isAppLocked && groupManagementDialog != null) {
-        GroupManagementDialog(
+        GroupsBottomSheet(
             groups = uiState.groups,
+            selectedGroupId = uiState.selectedGroupId,
             state = groupManagementDialog,
+            onSelectGroupFilter = { groupId -> onSelectGroupFilterFromSheet(groupId) },
+            onToggleNewGroupInput = onToggleGroupSheetNewGroup,
             onNewGroupNameChange = onNewGroupNameChange,
             onAddGroup = onAddGroup,
             onStartRenameGroup = onStartRenameGroup,
@@ -697,6 +703,7 @@ private fun CustomerDirectoryContent(
 
         if (!isArchiveTab) {
             item(key = "group_filter_row") {
+                val activeGroupName = uiState.selectedGroupId?.let { uiState.groupNamesById[it] }
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -714,24 +721,7 @@ private fun CustomerDirectoryContent(
                                 .testTag("group_filter_all_chip"),
                         )
                     }
-                    items(
-                        items = uiState.groups,
-                        key = { "group_${it.id}" },
-                    ) { group ->
-                        FilterChip(
-                            selected = uiState.selectedGroupId == group.id,
-                            onClick = {
-                                onGroupFilterSelected(
-                                    if (uiState.selectedGroupId == group.id) null else group.id,
-                                )
-                            },
-                            label = { Text(group.name) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("group_filter_chip_${group.id}"),
-                        )
-                    }
-                    item(key = "manage_groups") {
+                    item(key = "groups_button") {
                         AssistChip(
                             onClick = onOpenGroupManagement,
                             leadingIcon = {
@@ -741,11 +731,36 @@ private fun CustomerDirectoryContent(
                                     modifier = Modifier.size(18.dp),
                                 )
                             },
-                            label = { Text(stringResource(R.string.action_manage_groups)) },
+                            label = { Text(stringResource(R.string.action_groups)) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .testTag("manage_groups_chip"),
+                                .testTag("groups_sheet_open_chip"),
                         )
+                    }
+                    if (activeGroupName != null) {
+                        item(key = "active_group_filter") {
+                            InputChip(
+                                selected = true,
+                                onClick = { onGroupFilterSelected(null) },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.group_active_filter_chip, activeGroupName),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.cd_clear_group_filter),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("active_group_filter_chip"),
+                            )
+                        }
                     }
                 }
             }

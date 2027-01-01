@@ -2,12 +2,14 @@ package com.yunusemredogan.veresiye.ui.groups
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,20 +18,24 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +50,7 @@ import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.model.CustomerGroup
 
 data class GroupManagementDialogState(
+    val showNewGroupInput: Boolean = false,
     val newGroupName: String = "",
     @StringRes val newGroupErrorRes: Int? = null,
     val editingGroup: CustomerGroup? = null,
@@ -53,10 +60,21 @@ data class GroupManagementDialogState(
     val isSubmitting: Boolean = false,
 )
 
+/**
+ * Müşteri listesi "Gruplar" alt sayfası (ModalBottomSheet):
+ * - Başlık yanında "+ Yeni grup" düğmesi
+ * - Grup listesi: satıra dokununca o gruba göre filtreler (seçili grup işaretlidir)
+ * - Her satırda düzenle (kalem) ve sil (çöp kutusu) ikonları
+ * - Grup yeniden adlandırma ve müşterileri silmeden grupsuz bırakan onay diyalogları
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupManagementDialog(
+fun GroupsBottomSheet(
     groups: List<CustomerGroup>,
+    selectedGroupId: Long?,
     state: GroupManagementDialogState,
+    onSelectGroupFilter: (Long) -> Unit,
+    onToggleNewGroupInput: () -> Unit,
     onNewGroupNameChange: (String) -> Unit,
     onAddGroup: () -> Unit,
     onStartRenameGroup: (CustomerGroup) -> Unit,
@@ -68,33 +86,51 @@ fun GroupManagementDialog(
     onCancelDeleteGroup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = {
             if (!state.isSubmitting) onDismiss()
         },
-        modifier = Modifier.testTag("group_management_dialog"),
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.large,
-        title = {
-            Text(
-                text = stringResource(R.string.dialog_manage_groups_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.testTag("groups_bottom_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.dialog_manage_groups_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.sheet_groups_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
+                FilledTonalButton(
+                    onClick = onToggleNewGroupInput,
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("groups_sheet_new_group_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_new_group_short),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
 
+            if (state.showNewGroupInput) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top,
@@ -155,86 +191,105 @@ fun GroupManagementDialog(
                         )
                     }
                 }
+            }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                if (groups.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.groups_empty_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("groups_empty_text"),
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        groups.forEach { group ->
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            if (groups.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.sheet_groups_empty_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(vertical = 8.dp)
+                        .testTag("groups_empty_text"),
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    groups.forEach { group ->
+                        val isSelected = selectedGroupId == group.id
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("group_manage_row_${group.id}"),
+                        ) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("group_manage_row_${group.id}"),
+                                    .clickable(enabled = !state.isSubmitting) {
+                                        onSelectGroupFilter(group.id)
+                                    }
+                                    .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = group.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = stringResource(R.string.cd_group_selected),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    IconButton(
-                                        onClick = { onStartRenameGroup(group) },
-                                        enabled = !state.isSubmitting,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("group_rename_button_${group.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = stringResource(R.string.cd_rename_group),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onRequestDeleteGroup(group) },
-                                        enabled = !state.isSubmitting,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("group_delete_button_${group.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = stringResource(R.string.cd_delete_group),
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
+                                }
+                                Text(
+                                    text = group.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = { onStartRenameGroup(group) },
+                                    enabled = !state.isSubmitting,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("group_rename_button_${group.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = stringResource(R.string.cd_rename_group),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRequestDeleteGroup(group) },
+                                    enabled = !state.isSubmitting,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("group_delete_button_${group.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = stringResource(R.string.cd_delete_group),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !state.isSubmitting,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("group_manage_close_button"),
-            ) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
-    )
+        }
+    }
 
     val editingGroup = state.editingGroup
     if (editingGroup != null) {

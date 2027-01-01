@@ -241,6 +241,100 @@ fun CustomerFormDialog(
                         .testTag("customer_phone_input"),
                 )
 
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.field_customer_group_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = state.selectedGroupId == null,
+                            onClick = { if (!state.isSubmitting) onGroupSelected(null) },
+                            enabled = !state.isSubmitting,
+                            label = { Text(stringResource(R.string.group_option_none)) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("customer_group_none_chip"),
+                        )
+                        groups.forEach { group ->
+                            FilterChip(
+                                selected = state.selectedGroupId == group.id,
+                                onClick = { if (!state.isSubmitting) onGroupSelected(group.id) },
+                                enabled = !state.isSubmitting,
+                                label = { Text(group.name) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("customer_group_chip_${group.id}"),
+                            )
+                        }
+                        AssistChip(
+                            onClick = { if (!state.isSubmitting) onToggleInlineNewGroup() },
+                            enabled = !state.isSubmitting,
+                            label = { Text(stringResource(R.string.action_add_group_inline)) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("customer_group_add_inline_button"),
+                        )
+                    }
+
+                    if (state.showInlineNewGroup) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = state.inlineNewGroupName,
+                                onValueChange = { raw ->
+                                    onInlineNewGroupNameChange(raw.take(CustomerGroupValidator.MAX_NAME_LENGTH + 5))
+                                },
+                                enabled = !state.isSubmitting,
+                                singleLine = true,
+                                isError = state.inlineNewGroupErrorRes != null,
+                                label = { Text(stringResource(R.string.field_group_name_label)) },
+                                placeholder = { Text(stringResource(R.string.field_group_name_placeholder)) },
+                                supportingText = state.inlineNewGroupErrorRes?.let { errRes ->
+                                    {
+                                        Text(
+                                            text = stringResource(errRes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.testTag("customer_group_inline_error_text"),
+                                        )
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("customer_group_inline_input"),
+                            )
+                            Button(
+                                onClick = onCreateInlineNewGroup,
+                                enabled = !state.isSubmitting,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .heightIn(min = 52.dp)
+                                    .testTag("customer_group_inline_save_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.action_add_group),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (state.accountType == AccountType.COMPANY) {
                     OutlinedTextField(
                         value = state.companyTitle,
@@ -336,99 +430,6 @@ fun CustomerFormDialog(
                             .fillMaxWidth()
                             .testTag("customer_tax_number_input"),
                     )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.field_customer_group_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        FilterChip(
-                            selected = state.selectedGroupId == null,
-                            onClick = { if (!state.isSubmitting) onGroupSelected(null) },
-                            enabled = !state.isSubmitting,
-                            label = { Text(stringResource(R.string.group_option_none)) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("customer_group_none_chip"),
-                        )
-                        groups.forEach { group ->
-                            FilterChip(
-                                selected = state.selectedGroupId == group.id,
-                                onClick = { if (!state.isSubmitting) onGroupSelected(group.id) },
-                                enabled = !state.isSubmitting,
-                                label = { Text(group.name) },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("customer_group_chip_${group.id}"),
-                            )
-                        }
-                        AssistChip(
-                            onClick = { if (!state.isSubmitting) onToggleInlineNewGroup() },
-                            enabled = !state.isSubmitting,
-                            label = { Text(stringResource(R.string.action_add_group_inline)) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("customer_group_add_inline_button"),
-                        )
-                    }
-
-                    if (state.showInlineNewGroup) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = state.inlineNewGroupName,
-                                onValueChange = { raw ->
-                                    onInlineNewGroupNameChange(raw.take(CustomerGroupValidator.MAX_NAME_LENGTH + 5))
-                                },
-                                enabled = !state.isSubmitting,
-                                singleLine = true,
-                                isError = state.inlineNewGroupErrorRes != null,
-                                label = { Text(stringResource(R.string.field_group_name_label)) },
-                                placeholder = { Text(stringResource(R.string.field_group_name_placeholder)) },
-                                supportingText = state.inlineNewGroupErrorRes?.let { errRes ->
-                                    {
-                                        Text(
-                                            text = stringResource(errRes),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                },
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("customer_group_inline_input"),
-                            )
-                            Button(
-                                onClick = onCreateInlineNewGroup,
-                                enabled = !state.isSubmitting,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .heightIn(min = 52.dp)
-                                    .testTag("customer_group_inline_save_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = stringResource(R.string.action_add_group),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
                 }
             }
         },

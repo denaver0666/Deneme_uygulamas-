@@ -561,4 +561,18 @@
 
     <!-- 1.2.0: CSV Önizleme Yeni Grup Bilgisi -->
     <string name="csv_preview_new_groups_notice">%1$d yeni grup oluşturulacak</string>
+
+    <!-- 1.2.1: Gruplar Alt Sayfası ve Müşteri Detay Grup Satırı -->
+    <string name="action_groups">Gruplar</string>
+    <string name="action_new_group_short">+ Yeni grup</string>
+    <string name="group_active_filter_chip">Grup: %1$s</string>
+    <string name="cd_clear_group_filter">Grup filtresini temizle</string>
+    <string name="cd_group_selected">Seçili grup</string>
+    <string name="sheet_groups_title">Gruplar</string>
+    <string name="sheet_groups_empty_message">Henüz grup oluşturulmadı. Sağ üstteki \"+ Yeni grup\" düğmesiyle ilk grubunuzu ekleyebilirsiniz.</string>
+    <string name="detail_group_row_label">Grup</string>
+    <string name="detail_group_row_action_change">Değiştir</string>
+    <string name="cd_change_customer_group">Müşteri grubunu değiştir</string>
+    <string name="sheet_customer_group_picker_title">Müşteri Grubu Seç</string>
+    <string name="msg_customer_group_updated">Müşteri grubu güncellendi.</string>
 </resources>

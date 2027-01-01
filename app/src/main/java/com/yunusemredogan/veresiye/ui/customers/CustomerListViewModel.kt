@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidationError
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.CustomerSearchFilter
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
@@ -105,13 +106,18 @@ class CustomerListViewModel(
     @Volatile
     private var latestAllCustomers: List<Customer> = emptyList()
 
+    @Volatile
+    private var latestGroups: List<CustomerGroup> = emptyList()
+
     val uiState: StateFlow<CustomerListUiState> = combine(
         repository.observeCustomersWithBalance(includeArchived = true).onEach { list ->
             latestAllCustomers = list.map { it.customer }
         },
         repository.observeActiveTotalReceivableKurus(),
         repository.observeActiveCustomerEntries(),
-        repository.observeGroups(),
+        repository.observeGroups().onEach { groups ->
+            latestGroups = groups
+        },
         controls,
     ) { allCustomers, totalReceivableKurus, activeEntries, groups, ctrl ->
         val activeCustomers = CustomerListRules.sortCustomers(
@@ -396,6 +402,48 @@ class CustomerListViewModel(
             return
         }
 
+        // Kaydedilmemiş satır içi yeni grup adı kontrolü:
+        // - Boş veya 41+ karakter ise kaydı durdurup açık hata göster.
+        // - Mevcut grupla (Türkçe harf duyarsız, kırpılmış) aynıysa yeni grup oluşturma, mevcut grubu ata.
+        // - Geçerli ve yeni ise kayıt sırasında oluşturup müşteriye ata.
+        var preResolvedGroupId: Long? = dialog.selectedGroupId
+        var pendingNewGroupName: String? = null
+        if (dialog.showInlineNewGroup) {
+            val trimmedGroupName = dialog.inlineNewGroupName.trim()
+            if (trimmedGroupName.isEmpty()) {
+                controls.update { state ->
+                    val current = state.addDialog ?: return@update state
+                    state.copy(
+                        addDialog = current.copy(
+                            inlineNewGroupErrorRes = R.string.error_group_name_blank,
+                        ),
+                    )
+                }
+                return
+            }
+            if (trimmedGroupName.length > CustomerGroupValidator.MAX_NAME_LENGTH) {
+                controls.update { state ->
+                    val current = state.addDialog ?: return@update state
+                    state.copy(
+                        addDialog = current.copy(
+                            inlineNewGroupErrorRes = R.string.error_group_name_too_long,
+                        ),
+                    )
+                }
+                return
+            }
+            val normalizedCandidate = CustomerGroupValidator.normalizeForComparison(trimmedGroupName)
+            val existingMatch = latestGroups.firstOrNull {
+                CustomerGroupValidator.normalizeForComparison(it.name) == normalizedCandidate
+            }
+            if (existingMatch != null) {
+                preResolvedGroupId = existingMatch.id
+                pendingNewGroupName = null
+            } else {
+                pendingNewGroupName = trimmedGroupName
+            }
+        }
+
         if (!forceDuplicate) {
             val duplicates = CustomerListRules.findDuplicateNameMatches(
                 allCustomers = latestAllCustomers,
@@ -416,6 +464,7 @@ class CustomerListViewModel(
             }
         }
 
+        val nowMillis = nowProvider()
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val attempt = addCustomerSubmitter.runIfIdle {
                 controls.update { state ->
@@ -424,21 +473,44 @@ class CustomerListViewModel(
                         addDialog = current.copy(
                             isSubmitting = true,
                             nameErrorRes = null,
+                            inlineNewGroupErrorRes = null,
                             submitErrorRes = null,
                         ),
                     )
                 }
                 runCatchingSafe {
+                    val finalGroupId: Long? = if (pendingNewGroupName != null) {
+                        when (val groupRes = repository.addGroup(name = pendingNewGroupName, nowMillis = nowMillis)) {
+                            is GroupMutationResult.Success -> groupRes.groupId
+                            is GroupMutationResult.ValidationError -> {
+                                val retryMatch = latestGroups.firstOrNull {
+                                    CustomerGroupValidator.normalizeForComparison(it.name) ==
+                                        CustomerGroupValidator.normalizeForComparison(pendingNewGroupName)
+                                }
+                                if (retryMatch != null) {
+                                    retryMatch.id
+                                } else {
+                                    return@runCatchingSafe InlineAddGroupFailure(
+                                        mapGroupValidationError(groupRes.error),
+                                    )
+                                }
+                            }
+                            GroupMutationResult.GroupNotFound -> preResolvedGroupId
+                        }
+                    } else {
+                        preResolvedGroupId
+                    }
+
                     val isCompany = dialog.accountType == AccountType.COMPANY
                     repository.addCustomer(
                         name = cleanName,
                         phone = dialog.phone,
-                        nowMillis = nowProvider(),
+                        nowMillis = nowMillis,
                         accountType = dialog.accountType,
                         companyTitle = if (isCompany) dialog.companyTitle else null,
                         taxOffice = if (isCompany) dialog.taxOffice else null,
                         taxNumber = if (isCompany) dialog.taxNumber else null,
-                        groupId = dialog.selectedGroupId,
+                        groupId = finalGroupId,
                     )
                 }
             }
@@ -447,8 +519,19 @@ class CustomerListViewModel(
                 SubmitAttempt.IgnoredAlreadyInFlight -> Unit
                 is SubmitAttempt.Executed -> {
                     attempt.value.fold(
-                        onSuccess = { mutationResult ->
-                            when (mutationResult) {
+                        onSuccess = { outcome ->
+                            when (outcome) {
+                                is InlineAddGroupFailure -> {
+                                    controls.update { state ->
+                                        val current = state.addDialog ?: return@update state
+                                        state.copy(
+                                            addDialog = current.copy(
+                                                isSubmitting = false,
+                                                inlineNewGroupErrorRes = outcome.errorRes,
+                                            ),
+                                        )
+                                    }
+                                }
                                 is CustomerMutationResult.Success -> {
                                     controls.update {
                                         it.copy(
@@ -498,7 +581,9 @@ class CustomerListViewModel(
         }
     }
 
-    // --- Grup Yönetimi Diyaloğu ---
+    private data class InlineAddGroupFailure(@StringRes val errorRes: Int)
+
+    // --- Gruplar Alt Sayfası (Filtreleme ve Yönetim) ---
 
     fun openGroupManagementDialog() {
         controls.update {
@@ -510,6 +595,30 @@ class CustomerListViewModel(
         val current = controls.value.groupManagementDialog ?: return
         if (current.isSubmitting) return
         controls.update { it.copy(groupManagementDialog = null) }
+    }
+
+    fun toggleGroupSheetNewGroupInput() {
+        controls.update { state ->
+            val sheet = state.groupManagementDialog ?: return@update state
+            state.copy(
+                groupManagementDialog = sheet.copy(
+                    showNewGroupInput = !sheet.showNewGroupInput,
+                    newGroupName = "",
+                    newGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun selectGroupFilterFromSheet(groupId: Long?) {
+        val current = controls.value.groupManagementDialog
+        if (current?.isSubmitting == true) return
+        controls.update {
+            it.copy(
+                selectedGroupId = groupId,
+                groupManagementDialog = null,
+            )
+        }
     }
 
     fun onNewGroupNameChange(name: String) {
@@ -545,6 +654,7 @@ class CustomerListViewModel(
                                     val current = state.groupManagementDialog ?: return@update state
                                     state.copy(
                                         groupManagementDialog = current.copy(
+                                            showNewGroupInput = false,
                                             newGroupName = "",
                                             newGroupErrorRes = null,
                                             isSubmitting = false,

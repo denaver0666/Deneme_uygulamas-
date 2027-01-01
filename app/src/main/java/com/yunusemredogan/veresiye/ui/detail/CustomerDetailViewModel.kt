@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
+import com.yunusemredogan.veresiye.domain.logic.CustomerGroupValidator
 import com.yunusemredogan.veresiye.domain.logic.CustomerListRules
 import com.yunusemredogan.veresiye.domain.logic.DateValidationError
 import com.yunusemredogan.veresiye.domain.logic.DateValidationResult
@@ -15,6 +16,7 @@ import com.yunusemredogan.veresiye.domain.logic.MoneyParseResult
 import com.yunusemredogan.veresiye.domain.logic.RefundEntryRules
 import com.yunusemredogan.veresiye.domain.logic.SingleFlightSubmitter
 import com.yunusemredogan.veresiye.domain.logic.SubmitAttempt
+import com.yunusemredogan.veresiye.domain.logic.TurkishAmountInputFormatter
 import com.yunusemredogan.veresiye.domain.logic.TurkishMoneyParser
 import com.yunusemredogan.veresiye.domain.logic.runCatchingSafe
 import com.yunusemredogan.veresiye.domain.model.AccountType
@@ -110,6 +112,13 @@ data class DetailSnackbarMessage(
     val formattedArgs: List<String> = emptyList(),
 )
 
+data class CustomerGroupPickerState(
+    val showInlineNewGroup: Boolean = false,
+    val inlineNewGroupName: String = "",
+    @StringRes val inlineNewGroupErrorRes: Int? = null,
+    val isSubmitting: Boolean = false,
+)
+
 data class CustomerDetailUiState(
     val isLoaded: Boolean = false,
     val customer: Customer? = null,
@@ -125,6 +134,7 @@ data class CustomerDetailUiState(
     val duplicateEditWarning: DuplicateCustomerWarningState? = null,
     val archiveDialog: ArchiveDialogState? = null,
     val statementDialog: StatementExportDialogState? = null,
+    val groupPicker: CustomerGroupPickerState? = null,
     val snackbarMessage: DetailSnackbarMessage? = null,
 )
 
@@ -136,6 +146,7 @@ private data class CustomerDetailDialogs(
     val duplicateEditWarning: DuplicateCustomerWarningState? = null,
     val archiveDialog: ArchiveDialogState? = null,
     val statementDialog: StatementExportDialogState? = null,
+    val groupPicker: CustomerGroupPickerState? = null,
     val snackbarMessage: DetailSnackbarMessage? = null,
 )
 
@@ -156,13 +167,18 @@ class CustomerDetailViewModel(
     @Volatile
     private var latestAllCustomers: List<Customer> = emptyList()
 
+    @Volatile
+    private var latestGroups: List<CustomerGroup> = emptyList()
+
     val uiState: StateFlow<CustomerDetailUiState> = combine(
         repository.observeCustomer(customerId),
         repository.observeCustomerEntries(customerId),
         repository.observeCustomersWithBalance(includeArchived = true).onEach { list ->
             latestAllCustomers = list.map { it.customer }
         },
-        repository.observeGroups(),
+        repository.observeGroups().onEach { groups ->
+            latestGroups = groups
+        },
         dialogs,
     ) { customer, entries, _, groups, dialogState ->
         val balance = BalanceCalculator.calculateCustomerBalanceKurus(entries)
@@ -185,6 +201,7 @@ class CustomerDetailViewModel(
             duplicateEditWarning = dialogState.duplicateEditWarning,
             archiveDialog = dialogState.archiveDialog,
             statementDialog = dialogState.statementDialog,
+            groupPicker = dialogState.groupPicker,
             snackbarMessage = dialogState.snackbarMessage,
         )
     }.stateIn(
@@ -262,7 +279,9 @@ class CustomerDetailViewModel(
                     mode = EntryFormMode.Correct(originalEntryId = entry.id),
                     entryType = initialType,
                     paymentMethod = entry.paymentMethod ?: PaymentMethod.CASH,
-                    amountInput = TurkishMoneyParser.formatKurusForInput(positiveKurus),
+                    amountInput = TurkishAmountInputFormatter.format(
+                        TurkishMoneyParser.formatKurusForInput(positiveKurus),
+                    ),
                     entryDateUtcMillis = normalizedEntryDate,
                     dueDateUtcMillis = if (initialType == LedgerEntryType.DEBT) normalizedDueDate else null,
                     note = entry.note.orEmpty(),
@@ -311,11 +330,12 @@ class CustomerDetailViewModel(
     }
 
     fun onAmountInputChange(input: String) {
+        val formatted = TurkishAmountInputFormatter.format(input)
         dialogs.update { state ->
             val dialog = state.entryDialog ?: return@update state
             state.copy(
                 entryDialog = dialog.copy(
-                    amountInput = input,
+                    amountInput = formatted,
                     amountErrorRes = null,
                     amountErrorArg = null,
                     submitErrorRes = null,
@@ -1352,6 +1372,48 @@ class CustomerDetailViewModel(
             return
         }
 
+        // Kaydedilmemiş satır içi yeni grup adı kontrolü:
+        // - Boş veya 41+ karakter ise kaydı durdurup açık hata göster.
+        // - Mevcut grupla (Türkçe harf duyarsız, kırpılmış) aynıysa yeni grup oluşturma, mevcut grubu ata.
+        // - Geçerli ve yeni ise kayıt sırasında oluşturup müşteriye ata.
+        var preResolvedGroupId: Long? = dialog.selectedGroupId
+        var pendingNewGroupName: String? = null
+        if (dialog.showInlineNewGroup) {
+            val trimmedGroupName = dialog.inlineNewGroupName.trim()
+            if (trimmedGroupName.isEmpty()) {
+                dialogs.update { state ->
+                    val current = state.editCustomerDialog ?: return@update state
+                    state.copy(
+                        editCustomerDialog = current.copy(
+                            inlineNewGroupErrorRes = R.string.error_group_name_blank,
+                        ),
+                    )
+                }
+                return
+            }
+            if (trimmedGroupName.length > CustomerGroupValidator.MAX_NAME_LENGTH) {
+                dialogs.update { state ->
+                    val current = state.editCustomerDialog ?: return@update state
+                    state.copy(
+                        editCustomerDialog = current.copy(
+                            inlineNewGroupErrorRes = R.string.error_group_name_too_long,
+                        ),
+                    )
+                }
+                return
+            }
+            val normalizedCandidate = CustomerGroupValidator.normalizeForComparison(trimmedGroupName)
+            val existingMatch = latestGroups.firstOrNull {
+                CustomerGroupValidator.normalizeForComparison(it.name) == normalizedCandidate
+            }
+            if (existingMatch != null) {
+                preResolvedGroupId = existingMatch.id
+                pendingNewGroupName = null
+            } else {
+                pendingNewGroupName = trimmedGroupName
+            }
+        }
+
         if (!forceDuplicate) {
             val duplicates = CustomerListRules.findDuplicateNameMatches(
                 allCustomers = latestAllCustomers,
@@ -1382,11 +1444,35 @@ class CustomerDetailViewModel(
                         editCustomerDialog = current.copy(
                             isSubmitting = true,
                             nameErrorRes = null,
+                            inlineNewGroupErrorRes = null,
                             submitErrorRes = null,
                         ),
                     )
                 }
                 runCatchingSafe {
+                    val finalGroupId: Long? = if (pendingNewGroupName != null) {
+                        when (val groupRes = repository.addGroup(name = pendingNewGroupName, nowMillis = nowMillis)) {
+                            is GroupMutationResult.Success -> groupRes.groupId
+                            is GroupMutationResult.ValidationError -> {
+                                // Eşzamanlı yarışta aynı grup zaten eklendiyse onu seç; aksi halde durdur
+                                val retryMatch = latestGroups.firstOrNull {
+                                    CustomerGroupValidator.normalizeForComparison(it.name) ==
+                                        CustomerGroupValidator.normalizeForComparison(pendingNewGroupName)
+                                }
+                                if (retryMatch != null) {
+                                    retryMatch.id
+                                } else {
+                                    return@runCatchingSafe InlineGroupResolutionFailure(
+                                        CustomerListViewModel.mapGroupValidationError(groupRes.error),
+                                    )
+                                }
+                            }
+                            GroupMutationResult.GroupNotFound -> preResolvedGroupId
+                        }
+                    } else {
+                        preResolvedGroupId
+                    }
+
                     val isCompany = dialog.accountType == AccountType.COMPANY
                     repository.updateCustomer(
                         customerId = customerId,
@@ -1397,15 +1483,26 @@ class CustomerDetailViewModel(
                         companyTitle = if (isCompany) dialog.companyTitle else null,
                         taxOffice = if (isCompany) dialog.taxOffice else null,
                         taxNumber = if (isCompany) dialog.taxNumber else null,
-                        groupId = dialog.selectedGroupId,
+                        groupId = finalGroupId,
                     )
                 }
             }
 
             if (attempt is SubmitAttempt.Executed) {
                 attempt.value.fold(
-                    onSuccess = { mutationResult ->
-                        when (mutationResult) {
+                    onSuccess = { outcome ->
+                        when (outcome) {
+                            is InlineGroupResolutionFailure -> {
+                                dialogs.update { state ->
+                                    val current = state.editCustomerDialog ?: return@update state
+                                    state.copy(
+                                        editCustomerDialog = current.copy(
+                                            isSubmitting = false,
+                                            inlineNewGroupErrorRes = outcome.errorRes,
+                                        ),
+                                    )
+                                }
+                            }
                             is CustomerMutationResult.Success -> {
                                 dialogs.update {
                                     it.copy(
@@ -1451,6 +1548,233 @@ class CustomerDetailViewModel(
             }
         }
     }
+
+    // --- Müşteri Detayından Hızlı Grup Seçimi / Değiştirme ---
+
+    fun openGroupPicker() {
+        if (uiState.value.customer == null) return
+        dialogs.update {
+            it.copy(groupPicker = CustomerGroupPickerState())
+        }
+    }
+
+    fun dismissGroupPicker() {
+        val current = dialogs.value.groupPicker ?: return
+        if (current.isSubmitting) return
+        dialogs.update { it.copy(groupPicker = null) }
+    }
+
+    fun onToggleGroupPickerInlineNewGroup() {
+        dialogs.update { state ->
+            val picker = state.groupPicker ?: return@update state
+            state.copy(
+                groupPicker = picker.copy(
+                    showInlineNewGroup = !picker.showInlineNewGroup,
+                    inlineNewGroupName = "",
+                    inlineNewGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onGroupPickerInlineNewGroupNameChange(name: String) {
+        dialogs.update { state ->
+            val picker = state.groupPicker ?: return@update state
+            state.copy(
+                groupPicker = picker.copy(
+                    inlineNewGroupName = name,
+                    inlineNewGroupErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun assignCustomerGroup(groupId: Long?) {
+        val customer = uiState.value.customer ?: return
+        val nowMillis = nowProvider()
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                dialogs.update { state ->
+                    state.copy(groupPicker = state.groupPicker?.copy(isSubmitting = true))
+                }
+                runCatchingSafe {
+                    val isCompany = customer.accountType == AccountType.COMPANY
+                    repository.updateCustomer(
+                        customerId = customer.id,
+                        name = customer.name,
+                        phone = customer.phone,
+                        nowMillis = nowMillis,
+                        accountType = customer.accountType,
+                        companyTitle = if (isCompany) customer.companyTitle else null,
+                        taxOffice = if (isCompany) customer.taxOffice else null,
+                        taxNumber = if (isCompany) customer.taxNumber else null,
+                        groupId = groupId,
+                    )
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { mutationResult ->
+                        when (mutationResult) {
+                            is CustomerMutationResult.Success -> {
+                                dialogs.update {
+                                    it.copy(
+                                        groupPicker = null,
+                                        snackbarMessage = DetailSnackbarMessage(R.string.msg_customer_group_updated),
+                                    )
+                                }
+                            }
+                            CustomerMutationResult.CustomerNotFound -> {
+                                dialogs.update {
+                                    it.copy(
+                                        groupPicker = null,
+                                        snackbarMessage = DetailSnackbarMessage(R.string.error_customer_not_found),
+                                    )
+                                }
+                            }
+                            is CustomerMutationResult.ValidationError -> {
+                                dialogs.update { state ->
+                                    state.copy(
+                                        groupPicker = state.groupPicker?.copy(isSubmitting = false),
+                                        snackbarMessage = DetailSnackbarMessage(R.string.error_generic_operation),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onFailure = {
+                        dialogs.update { state ->
+                            state.copy(
+                                groupPicker = state.groupPicker?.copy(isSubmitting = false),
+                                snackbarMessage = DetailSnackbarMessage(R.string.error_database_write_failed),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun createAndAssignGroupFromPicker() {
+        val picker = dialogs.value.groupPicker ?: return
+        val customer = uiState.value.customer ?: return
+        val trimmed = picker.inlineNewGroupName.trim()
+        if (trimmed.isEmpty()) {
+            dialogs.update { state ->
+                val current = state.groupPicker ?: return@update state
+                state.copy(groupPicker = current.copy(inlineNewGroupErrorRes = R.string.error_group_name_blank))
+            }
+            return
+        }
+        if (trimmed.length > CustomerGroupValidator.MAX_NAME_LENGTH) {
+            dialogs.update { state ->
+                val current = state.groupPicker ?: return@update state
+                state.copy(groupPicker = current.copy(inlineNewGroupErrorRes = R.string.error_group_name_too_long))
+            }
+            return
+        }
+
+        val normalizedCandidate = CustomerGroupValidator.normalizeForComparison(trimmed)
+        val existingMatch = latestGroups.firstOrNull {
+            CustomerGroupValidator.normalizeForComparison(it.name) == normalizedCandidate
+        }
+        if (existingMatch != null) {
+            assignCustomerGroup(existingMatch.id)
+            return
+        }
+
+        val nowMillis = nowProvider()
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val attempt = mutationSubmitter.runIfIdle {
+                dialogs.update { state ->
+                    val current = state.groupPicker ?: return@update state
+                    state.copy(
+                        groupPicker = current.copy(
+                            isSubmitting = true,
+                            inlineNewGroupErrorRes = null,
+                        ),
+                    )
+                }
+                runCatchingSafe {
+                    when (val groupRes = repository.addGroup(name = trimmed, nowMillis = nowMillis)) {
+                        is GroupMutationResult.Success -> {
+                            val isCompany = customer.accountType == AccountType.COMPANY
+                            repository.updateCustomer(
+                                customerId = customer.id,
+                                name = customer.name,
+                                phone = customer.phone,
+                                nowMillis = nowMillis,
+                                accountType = customer.accountType,
+                                companyTitle = if (isCompany) customer.companyTitle else null,
+                                taxOffice = if (isCompany) customer.taxOffice else null,
+                                taxNumber = if (isCompany) customer.taxNumber else null,
+                                groupId = groupRes.groupId,
+                            )
+                        }
+                        is GroupMutationResult.ValidationError -> {
+                            InlineGroupResolutionFailure(
+                                CustomerListViewModel.mapGroupValidationError(groupRes.error),
+                            )
+                        }
+                        GroupMutationResult.GroupNotFound -> CustomerMutationResult.CustomerNotFound
+                    }
+                }
+            }
+            if (attempt is SubmitAttempt.Executed) {
+                attempt.value.fold(
+                    onSuccess = { outcome ->
+                        when (outcome) {
+                            is InlineGroupResolutionFailure -> {
+                                dialogs.update { state ->
+                                    val current = state.groupPicker ?: return@update state
+                                    state.copy(
+                                        groupPicker = current.copy(
+                                            isSubmitting = false,
+                                            inlineNewGroupErrorRes = outcome.errorRes,
+                                        ),
+                                    )
+                                }
+                            }
+                            is CustomerMutationResult.Success -> {
+                                dialogs.update {
+                                    it.copy(
+                                        groupPicker = null,
+                                        snackbarMessage = DetailSnackbarMessage(R.string.msg_customer_group_updated),
+                                    )
+                                }
+                            }
+                            CustomerMutationResult.CustomerNotFound -> {
+                                dialogs.update {
+                                    it.copy(
+                                        groupPicker = null,
+                                        snackbarMessage = DetailSnackbarMessage(R.string.error_customer_not_found),
+                                    )
+                                }
+                            }
+                            is CustomerMutationResult.ValidationError -> {
+                                dialogs.update { state ->
+                                    state.copy(
+                                        groupPicker = state.groupPicker?.copy(isSubmitting = false),
+                                        snackbarMessage = DetailSnackbarMessage(R.string.error_generic_operation),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    onFailure = {
+                        dialogs.update { state ->
+                            state.copy(
+                                groupPicker = state.groupPicker?.copy(isSubmitting = false),
+                                snackbarMessage = DetailSnackbarMessage(R.string.error_database_write_failed),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private data class InlineGroupResolutionFailure(@StringRes val errorRes: Int)
 
     // --- Onaylı Arşivleme / Arşivden Çıkarma ---
 

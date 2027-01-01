@@ -123,8 +123,10 @@ fun VeresiyeNavGraph(
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onClearSearch = viewModel::onClearSearch,
                 onGroupFilterSelected = viewModel::onGroupFilterSelected,
+                onSelectGroupFilterFromSheet = viewModel::selectGroupFilterFromSheet,
                 onOpenGroupManagement = viewModel::openGroupManagementDialog,
                 onDismissGroupManagement = viewModel::dismissGroupManagementDialog,
+                onToggleGroupSheetNewGroup = viewModel::toggleGroupSheetNewGroupInput,
                 onNewGroupNameChange = viewModel::onNewGroupNameChange,
                 onAddGroup = viewModel::addGroupFromManagement,
                 onStartRenameGroup = viewModel::startRenameGroup,
@@ -280,6 +282,12 @@ fun VeresiyeNavGraph(
                 onDismissStatementEndDatePicker = viewModel::dismissStatementEndDatePicker,
                 onStatementEndDateSelected = viewModel::onStatementEndDateSelected,
                 onStatementError = viewModel::showStatementError,
+                onOpenGroupPicker = viewModel::openGroupPicker,
+                onDismissGroupPicker = viewModel::dismissGroupPicker,
+                onAssignCustomerGroup = viewModel::assignCustomerGroup,
+                onToggleGroupPickerInlineNewGroup = viewModel::onToggleGroupPickerInlineNewGroup,
+                onGroupPickerInlineNewGroupNameChange = viewModel::onGroupPickerInlineNewGroupNameChange,
+                onCreateAndAssignGroupFromPicker = viewModel::createAndAssignGroupFromPicker,
                 onSnackbarShown = viewModel::clearSnackbarMessage,
             )
         }
