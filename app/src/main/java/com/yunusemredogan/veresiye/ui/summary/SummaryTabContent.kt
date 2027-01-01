@@ -20,13 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EventBusy
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +46,7 @@ import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.model.CustomerWithBalance
 import com.yunusemredogan.veresiye.domain.summary.CollectionBreakdown
 import com.yunusemredogan.veresiye.domain.summary.LedgerSummarySnapshot
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @Composable
@@ -114,7 +109,7 @@ fun SummaryTabContent(
                 SummaryCollectionCard(
                     titleRes = R.string.summary_today_collections_title,
                     emptyHintRes = R.string.summary_today_collections_empty,
-                    icon = Icons.Rounded.Today,
+                    icon = AppIcons.Today,
                     breakdown = snapshot.todayCollections,
                     cardTag = "summary_today_collections_card",
                     totalAmountTag = "summary_today_collections_amount",
@@ -125,7 +120,7 @@ fun SummaryTabContent(
                 SummaryCollectionCard(
                     titleRes = R.string.summary_month_collections_title,
                     emptyHintRes = R.string.summary_month_collections_empty,
-                    icon = Icons.Rounded.Payments,
+                    icon = AppIcons.Payments,
                     breakdown = snapshot.thisMonthCollections,
                     cardTag = "summary_month_collections_card",
                     totalAmountTag = "summary_month_collections_amount",
@@ -170,7 +165,7 @@ private fun SummaryEmptyStateCard() {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Assessment,
+                        imageVector = AppIcons.Assessment,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(30.dp),
@@ -228,7 +223,7 @@ private fun SummaryTotalReceivableCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.AccountBalanceWallet,
+                            imageVector = AppIcons.AccountBalanceWallet,
                             contentDescription = null,
                             tint = semanticColors.onHeader,
                             modifier = Modifier.size(22.dp),
@@ -327,7 +322,7 @@ private fun SummaryOverdueCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (hasOverdue) Icons.Rounded.EventBusy else Icons.Rounded.CheckCircle,
+                        imageVector = if (hasOverdue) AppIcons.EventBusy else Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = accentColor,
                         modifier = Modifier.size(24.dp),
@@ -537,7 +532,7 @@ private fun SummaryTopDebtorsCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Groups,
+                            imageVector = AppIcons.Groups,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(20.dp),

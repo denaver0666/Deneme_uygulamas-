@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,6 +58,7 @@ import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.logic.TurkishAmountInputFormatter
 import com.yunusemredogan.veresiye.domain.model.LedgerEntryType
 import com.yunusemredogan.veresiye.domain.model.PaymentMethod
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -650,7 +650,7 @@ private fun DateFieldCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.CalendarMonth,
+                imageVector = AppIcons.CalendarMonth,
                 contentDescription = stringResource(R.string.cd_calendar_icon),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp),

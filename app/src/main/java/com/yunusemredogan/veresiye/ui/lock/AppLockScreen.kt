@@ -21,11 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.logic.LockAuthFailureReason
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 /**
@@ -132,7 +130,7 @@ fun AppLockScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (showNoDeviceLockRecovery) {
-                                Icons.Rounded.WarningAmber
+                                AppIcons.WarningAmber
                             } else {
                                 Icons.Rounded.Lock
                             },
@@ -209,7 +207,7 @@ fun AppLockScreen(
                             .testTag("lock_disable_recovery_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.LockOpen,
+                            imageVector = AppIcons.LockOpen,
                             contentDescription = null,
                             modifier = Modifier.size(22.dp),
                         )
@@ -262,7 +260,7 @@ fun AppLockScreen(
                             .testTag("unlock_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Fingerprint,
+                            imageVector = AppIcons.Fingerprint,
                             contentDescription = null,
                             modifier = Modifier.size(24.dp),
                         )

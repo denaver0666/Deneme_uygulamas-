@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.model.DatabaseErrorCode
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @Composable
@@ -155,7 +155,7 @@ fun DatabaseErrorScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.ErrorOutline,
+                                            imageVector = AppIcons.ErrorOutline,
                                             contentDescription = stringResource(R.string.cd_db_error_icon),
                                             tint = semanticColors.debt,
                                             modifier = Modifier.size(28.dp),

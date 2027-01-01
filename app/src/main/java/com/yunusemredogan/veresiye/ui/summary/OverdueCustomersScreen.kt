@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +49,7 @@ import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.domain.logic.LedgerDateUtil
 import com.yunusemredogan.veresiye.domain.model.AccountType
 import com.yunusemredogan.veresiye.domain.summary.OverdueCustomerItem
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -187,7 +187,7 @@ fun OverdueCustomersScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Rounded.EventBusy,
+                                            imageVector = AppIcons.EventBusy,
                                             contentDescription = null,
                                             tint = semanticColors.debt,
                                             modifier = Modifier.size(24.dp),

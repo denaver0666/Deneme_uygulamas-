@@ -1,5 +1,6 @@
 package com.yunusemredogan.veresiye.ui.customers
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,20 +23,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Assessment
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
@@ -44,14 +41,21 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
@@ -62,9 +66,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yunusemredogan.veresiye.BuildConfig
 import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
@@ -87,16 +96,19 @@ import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
 import com.yunusemredogan.veresiye.ui.groups.GroupsBottomSheet
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
-import com.yunusemredogan.veresiye.ui.settings.SettingsTabContent
 import com.yunusemredogan.veresiye.ui.summary.SummaryTabContent
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerListScreen(
     uiState: CustomerListUiState,
     settingsUiState: AppLockAndSettingsUiState,
     backupUiState: BackupRestoreUiState = BackupRestoreUiState(),
     csvUiState: CsvTransferUiState = CsvTransferUiState(),
+    isActiveRoute: Boolean = true,
     onTabSelected: (MainTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -131,59 +143,62 @@ fun CustomerListScreen(
     onDismissDuplicateWarning: () -> Unit,
     onConfirmDuplicateAdd: () -> Unit,
     onCustomerClick: (Long) -> Unit,
-    onRequestAppLockToggle: (Boolean) -> Unit,
-    onRequestAllowScreenshotsToggle: (Boolean) -> Unit = {},
-    onDueNotificationsToggle: (Boolean) -> Unit,
-    onNotificationPermissionDenied: () -> Unit,
-    onSaveBusinessName: (String) -> Unit = {},
     onStartBackup: () -> Unit = {},
-    onStartRestore: () -> Unit = {},
-    onExportCustomersCsv: () -> Unit = {},
-    onExportEntriesCsv: () -> Unit = {},
-    onStartCsvImport: () -> Unit = {},
-    onDownloadCsvTemplate: () -> Unit = {},
     onDismissBackupReminder: () -> Unit = {},
     onSnackbarShown: () -> Unit,
     onSettingsMessageShown: () -> Unit,
     onBackupMessageShown: () -> Unit = {},
     onCsvMessageShown: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {},
     onOpenTermsOfUse: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val isAppLocked = LocalAppLocked.current
 
     LaunchedEffect(isAppLocked) {
         if (isAppLocked) {
             snackbarHostState.currentSnackbarData?.dismiss()
+            if (drawerState.isOpen) {
+                drawerState.snapTo(DrawerValue.Closed)
+            }
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessageRes, isAppLocked) {
-        if (isAppLocked) return@LaunchedEffect
+    BackHandler(enabled = drawerState.isOpen && !isAppLocked) {
+        coroutineScope.launch {
+            drawerState.close()
+        }
+    }
+
+    LaunchedEffect(uiState.snackbarMessageRes, isAppLocked, isActiveRoute) {
+        if (isAppLocked || !isActiveRoute) return@LaunchedEffect
         val messageRes = uiState.snackbarMessageRes ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(messageRes))
         onSnackbarShown()
     }
 
-    LaunchedEffect(settingsUiState.settingsMessageRes, isAppLocked) {
-        if (isAppLocked) return@LaunchedEffect
+    LaunchedEffect(settingsUiState.settingsMessageRes, isAppLocked, isActiveRoute) {
+        if (isAppLocked || !isActiveRoute) return@LaunchedEffect
         val messageRes = settingsUiState.settingsMessageRes ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(messageRes))
         onSettingsMessageShown()
     }
 
-    LaunchedEffect(backupUiState.statusMessageRes, isAppLocked) {
-        if (isAppLocked) return@LaunchedEffect
+    LaunchedEffect(backupUiState.statusMessageRes, isAppLocked, isActiveRoute) {
+        if (isAppLocked || !isActiveRoute) return@LaunchedEffect
         val messageRes = backupUiState.statusMessageRes ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(messageRes))
         onBackupMessageShown()
     }
 
-    LaunchedEffect(csvUiState.statusMessage, isAppLocked) {
-        if (isAppLocked) return@LaunchedEffect
+    LaunchedEffect(csvUiState.statusMessage, isAppLocked, isActiveRoute) {
+        if (isAppLocked || !isActiveRoute) return@LaunchedEffect
         val status = csvUiState.statusMessage ?: return@LaunchedEffect
         val formatted = if (status.argInt != null) {
             context.getString(status.messageRes, status.argInt)
@@ -194,119 +209,171 @@ fun CustomerListScreen(
         onCsvMessageShown()
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 600.dp
+    val topBarTitleRes = when (uiState.selectedTab) {
+        MainTab.SUMMARY -> R.string.nav_tab_summary
+        MainTab.CUSTOMERS -> R.string.nav_tab_customers
+        MainTab.ARCHIVE -> R.string.nav_tab_archive
+    }
 
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("customer_list_screen"),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = {
-                if (!isAppLocked) {
-                    SnackbarHost(hostState = snackbarHostState)
-                }
-            },
-            bottomBar = {
-                if (!useNavigationRail) {
-                    MainBottomNavigationBar(
-                        selectedTab = uiState.selectedTab,
-                        onTabSelected = onTabSelected,
-                    )
-                }
-            },
-            floatingActionButton = {
-                if (uiState.selectedTab == MainTab.CUSTOMERS) {
-                    ExtendedFloatingActionButton(
-                        onClick = onOpenAddCustomer,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .heightIn(min = 56.dp)
-                            .testTag("add_customer_fab"),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.cd_add_customer),
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.action_add_customer),
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Row(
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !isAppLocked,
+        drawerContent = {
+            MainNavigationDrawerSheet(
+                onOpenSettings = {
+                    coroutineScope.launch {
+                        drawerState.close()
+                        onOpenSettings()
+                    }
+                },
+                onOpenAbout = {
+                    coroutineScope.launch {
+                        drawerState.close()
+                        onOpenAbout()
+                    }
+                },
+                onOpenPrivacyPolicy = {
+                    coroutineScope.launch {
+                        drawerState.close()
+                        onOpenPrivacyPolicy()
+                    }
+                },
+                onOpenTermsOfUse = {
+                    coroutineScope.launch {
+                        drawerState.close()
+                        onOpenTermsOfUse()
+                    }
+                },
+            )
+        },
+        modifier = modifier.fillMaxSize(),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavigationRail = maxWidth >= 600.dp
+
+            Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                if (useNavigationRail) {
-                    MainNavigationRail(
-                        selectedTab = uiState.selectedTab,
-                        onTabSelected = onTabSelected,
+                    .testTag("customer_list_screen"),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (!isAppLocked) {
+                                        coroutineScope.launch {
+                                            drawerState.open()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("main_menu_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Menu,
+                                    contentDescription = stringResource(R.string.cd_open_menu),
+                                )
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = stringResource(topBarTitleRes),
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("main_top_bar_title"),
+                            )
+                        },
                     )
-                }
-
-                Box(
+                },
+                snackbarHost = {
+                    if (!isAppLocked) {
+                        SnackbarHost(hostState = snackbarHostState)
+                    }
+                },
+                bottomBar = {
+                    if (!useNavigationRail) {
+                        MainBottomNavigationBar(
+                            selectedTab = uiState.selectedTab,
+                            onTabSelected = onTabSelected,
+                        )
+                    }
+                },
+                floatingActionButton = {
+                    if (uiState.selectedTab == MainTab.CUSTOMERS) {
+                        ExtendedFloatingActionButton(
+                            onClick = onOpenAddCustomer,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .heightIn(min = 56.dp)
+                                .testTag("add_customer_fab"),
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.cd_add_customer),
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.action_add_customer),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter,
+                        .fillMaxSize()
+                        .padding(innerPadding),
                 ) {
-                    when (uiState.selectedTab) {
-                        MainTab.SUMMARY -> {
-                            SummaryTabContent(
-                                snapshot = uiState.summarySnapshot,
-                                groupNamesById = uiState.groupNamesById,
-                                isLoaded = uiState.isLoaded,
-                                onOpenOverdueList = onOpenOverdueList,
-                                onCustomerClick = onCustomerClick,
-                            )
-                        }
-                        MainTab.SETTINGS -> {
-                            SettingsTabContent(
-                                uiState = settingsUiState,
-                                onRequestAppLockToggle = onRequestAppLockToggle,
-                                onRequestAllowScreenshotsToggle = onRequestAllowScreenshotsToggle,
-                                onDueNotificationsToggle = onDueNotificationsToggle,
-                                onNotificationPermissionDenied = onNotificationPermissionDenied,
-                                onSaveBusinessName = onSaveBusinessName,
-                                isBackupBusy = backupUiState.isBusy,
-                                isCsvBusy = csvUiState.isBusy,
-                                onStartBackup = onStartBackup,
-                                onStartRestore = onStartRestore,
-                                onExportCustomersCsv = onExportCustomersCsv,
-                                onExportEntriesCsv = onExportEntriesCsv,
-                                onStartCsvImport = onStartCsvImport,
-                                onDownloadCsvTemplate = onDownloadCsvTemplate,
-                            )
-                        }
-                        MainTab.ABOUT -> {
-                            AboutTabContent(
-                                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-                                onOpenTermsOfUse = onOpenTermsOfUse,
-                            )
-                        }
-                        MainTab.CUSTOMERS, MainTab.ARCHIVE -> {
-                            CustomerDirectoryContent(
-                                uiState = uiState,
-                                lastBackupAtMillis = settingsUiState.lastBackupAtMillis,
-                                isBackupBusy = backupUiState.isBusy,
-                                onSearchQueryChange = onSearchQueryChange,
-                                onClearSearch = onClearSearch,
-                                onGroupFilterSelected = onGroupFilterSelected,
-                                onOpenGroupManagement = onOpenGroupManagement,
-                                onCustomerClick = onCustomerClick,
-                                onStartBackup = onStartBackup,
-                                onDismissBackupReminder = onDismissBackupReminder,
-                            )
+                    if (useNavigationRail) {
+                        MainNavigationRail(
+                            selectedTab = uiState.selectedTab,
+                            onTabSelected = onTabSelected,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        when (uiState.selectedTab) {
+                            MainTab.SUMMARY -> {
+                                SummaryTabContent(
+                                    snapshot = uiState.summarySnapshot,
+                                    groupNamesById = uiState.groupNamesById,
+                                    isLoaded = uiState.isLoaded,
+                                    onOpenOverdueList = onOpenOverdueList,
+                                    onCustomerClick = onCustomerClick,
+                                )
+                            }
+                            MainTab.CUSTOMERS, MainTab.ARCHIVE -> {
+                                CustomerDirectoryContent(
+                                    uiState = uiState,
+                                    lastBackupAtMillis = settingsUiState.lastBackupAtMillis,
+                                    isBackupBusy = backupUiState.isBusy,
+                                    onSearchQueryChange = onSearchQueryChange,
+                                    onClearSearch = onClearSearch,
+                                    onGroupFilterSelected = onGroupFilterSelected,
+                                    onOpenGroupManagement = onOpenGroupManagement,
+                                    onCustomerClick = onCustomerClick,
+                                    onStartBackup = onStartBackup,
+                                    onDismissBackupReminder = onDismissBackupReminder,
+                                )
+                            }
                         }
                     }
                 }
@@ -367,6 +434,162 @@ fun CustomerListScreen(
 }
 
 @Composable
+private fun MainNavigationDrawerSheet(
+    onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenTermsOfUse: () -> Unit,
+) {
+    ModalDrawerSheet(
+        modifier = Modifier
+            .widthIn(max = 320.dp)
+            .testTag("main_navigation_drawer"),
+        drawerContainerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.about_version_label, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = stringResource(R.string.nav_tab_settings),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                selected = false,
+                onClick = onOpenSettings,
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                    )
+                },
+                modifier = Modifier
+                    .padding(NavigationDrawerItemDefaults.ItemPadding)
+                    .heightIn(min = 52.dp)
+                    .testTag("drawer_item_settings"),
+            )
+
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = stringResource(R.string.nav_tab_about),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                selected = false,
+                onClick = onOpenAbout,
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                    )
+                },
+                modifier = Modifier
+                    .padding(NavigationDrawerItemDefaults.ItemPadding)
+                    .heightIn(min = 52.dp)
+                    .testTag("drawer_item_about"),
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            Text(
+                text = stringResource(R.string.drawer_section_legal),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = stringResource(R.string.about_privacy_policy_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                selected = false,
+                onClick = onOpenPrivacyPolicy,
+                icon = {
+                    Icon(
+                        imageVector = AppIcons.PrivacyTip,
+                        contentDescription = null,
+                    )
+                },
+                modifier = Modifier
+                    .padding(NavigationDrawerItemDefaults.ItemPadding)
+                    .heightIn(min = 52.dp)
+                    .testTag("drawer_item_privacy_policy"),
+            )
+
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = stringResource(R.string.about_terms_of_use_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                selected = false,
+                onClick = onOpenTermsOfUse,
+                icon = {
+                    Icon(
+                        imageVector = AppIcons.Gavel,
+                        contentDescription = null,
+                    )
+                },
+                modifier = Modifier
+                    .padding(NavigationDrawerItemDefaults.ItemPadding)
+                    .heightIn(min = 52.dp)
+                    .testTag("drawer_item_terms_of_use"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun MainBottomNavigationBar(
     selectedTab: MainTab,
     onTabSelected: (MainTab) -> Unit,
@@ -380,7 +603,7 @@ private fun MainBottomNavigationBar(
             onClick = { onTabSelected(MainTab.SUMMARY) },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Assessment,
+                    imageVector = AppIcons.Assessment,
                     contentDescription = null,
                 )
             },
@@ -399,7 +622,7 @@ private fun MainBottomNavigationBar(
             onClick = { onTabSelected(MainTab.CUSTOMERS) },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.People,
+                    imageVector = AppIcons.People,
                     contentDescription = null,
                 )
             },
@@ -418,7 +641,7 @@ private fun MainBottomNavigationBar(
             onClick = { onTabSelected(MainTab.ARCHIVE) },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Inventory2,
+                    imageVector = AppIcons.Inventory2,
                     contentDescription = null,
                 )
             },
@@ -431,44 +654,6 @@ private fun MainBottomNavigationBar(
                 )
             },
             modifier = Modifier.testTag("nav_item_archive"),
-        )
-        NavigationBarItem(
-            selected = selectedTab == MainTab.SETTINGS,
-            onClick = { onTabSelected(MainTab.SETTINGS) },
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = null,
-                )
-            },
-            label = {
-                Text(
-                    text = stringResource(R.string.nav_tab_settings),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            modifier = Modifier.testTag("nav_item_settings"),
-        )
-        NavigationBarItem(
-            selected = selectedTab == MainTab.ABOUT,
-            onClick = { onTabSelected(MainTab.ABOUT) },
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                )
-            },
-            label = {
-                Text(
-                    text = stringResource(R.string.nav_tab_about),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            modifier = Modifier.testTag("nav_item_about"),
         )
     }
 }
@@ -487,7 +672,7 @@ private fun MainNavigationRail(
             onClick = { onTabSelected(MainTab.SUMMARY) },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Assessment,
+                    imageVector = AppIcons.Assessment,
                     contentDescription = null,
                 )
             },
@@ -506,7 +691,7 @@ private fun MainNavigationRail(
             onClick = { onTabSelected(MainTab.CUSTOMERS) },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.People,
+                    imageVector = AppIcons.People,
                     contentDescription = null,
                 )
             },
@@ -525,7 +710,7 @@ private fun MainNavigationRail(
             onClick = { onTabSelected(MainTab.ARCHIVE) },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Inventory2,
+                    imageVector = AppIcons.Inventory2,
                     contentDescription = null,
                 )
             },
@@ -538,44 +723,6 @@ private fun MainNavigationRail(
                 )
             },
             modifier = Modifier.testTag("nav_item_archive"),
-        )
-        NavigationRailItem(
-            selected = selectedTab == MainTab.SETTINGS,
-            onClick = { onTabSelected(MainTab.SETTINGS) },
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = null,
-                )
-            },
-            label = {
-                Text(
-                    text = stringResource(R.string.nav_tab_settings),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            modifier = Modifier.testTag("nav_item_settings"),
-        )
-        NavigationRailItem(
-            selected = selectedTab == MainTab.ABOUT,
-            onClick = { onTabSelected(MainTab.ABOUT) },
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                )
-            },
-            label = {
-                Text(
-                    text = stringResource(R.string.nav_tab_about),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            modifier = Modifier.testTag("nav_item_about"),
         )
     }
 }
@@ -726,7 +873,7 @@ private fun CustomerDirectoryContent(
                             onClick = onOpenGroupManagement,
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Label,
+                                    imageVector = AppIcons.Label,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -822,7 +969,7 @@ private fun BackupReminderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Backup,
+                    imageVector = AppIcons.Backup,
                     contentDescription = stringResource(R.string.cd_backup_icon),
                     tint = semanticColors.warning,
                     modifier = Modifier.size(20.dp),
@@ -899,7 +1046,7 @@ private fun ArchiveHeaderCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Inventory2,
+                        imageVector = AppIcons.Inventory2,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp),
@@ -959,7 +1106,7 @@ private fun TotalReceivableHeroCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.Book,
+                            imageVector = AppIcons.Book,
                             contentDescription = stringResource(R.string.cd_ledger_icon),
                             tint = semanticColors.onHeader,
                             modifier = Modifier.size(22.dp),
@@ -1071,8 +1218,8 @@ internal fun CustomerListCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = when {
-                                item.customer.isArchived -> Icons.Rounded.Inventory2
-                                item.customer.accountType == AccountType.COMPANY -> Icons.Rounded.Business
+                                item.customer.isArchived -> AppIcons.Inventory2
+                                item.customer.accountType == AccountType.COMPANY -> AppIcons.Business
                                 else -> Icons.Rounded.Person
                             },
                             contentDescription = null,
@@ -1268,7 +1415,7 @@ private fun EmptyCustomersCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = if (showArchived) Icons.Rounded.Inventory2 else Icons.Rounded.Person,
+                        imageVector = if (showArchived) AppIcons.Inventory2 else Icons.Rounded.Person,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(30.dp),

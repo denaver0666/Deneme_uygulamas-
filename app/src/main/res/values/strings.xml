@@ -20,12 +20,14 @@
     <string name="db_error_reason_db_open">Şifreli veritabanı bağlantısı açılamadı.</string>
     <string name="db_error_retry_button">Tekrar Dene</string>
 
-    <!-- Ana Ekran Menüsü (5 Sekme: Özet, Müşteriler, Arşiv, Ayarlar, Hakkında) -->
+    <!-- Ana Ekran Menüsü (Karma Düzen: Alt Çubuk 3 Sekme + Üst Çubuk Yan Menü) -->
     <string name="nav_tab_summary">Özet</string>
     <string name="nav_tab_customers">Müşteriler</string>
     <string name="nav_tab_archive">Arşiv</string>
     <string name="nav_tab_settings">Ayarlar</string>
     <string name="nav_tab_about">Hakkında</string>
+    <string name="cd_open_menu">Menüyü aç</string>
+    <string name="drawer_section_legal">Yasal Bilgiler</string>
 
     <!-- Ana Ekran (Müşteri Listesi ve Arşiv) -->
     <string name="total_receivable_label">Toplam Alacak</string>

@@ -40,8 +40,6 @@ enum class MainTab {
     SUMMARY,
     CUSTOMERS,
     ARCHIVE,
-    SETTINGS,
-    ABOUT,
 }
 
 data class CustomerFormDialogState(
@@ -138,7 +136,7 @@ class CustomerListViewModel(
                 }
             }
             MainTab.ARCHIVE -> archivedCustomers
-            MainTab.SUMMARY, MainTab.SETTINGS, MainTab.ABOUT -> emptyList()
+            MainTab.SUMMARY -> emptyList()
         }
         val filtered = CustomerSearchFilter.filter(
             customers = baseList,

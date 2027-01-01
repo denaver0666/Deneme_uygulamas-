@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +53,7 @@ import com.yunusemredogan.veresiye.domain.csv.CsvSkippedReason
 import com.yunusemredogan.veresiye.domain.csv.CsvSkippedRow
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 private const val MAX_PREVIEW_LIST_ITEMS = 25
@@ -354,7 +354,7 @@ private fun CsvImportStartNoticeDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Rounded.UploadFile,
+                imageVector = AppIcons.UploadFile,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )

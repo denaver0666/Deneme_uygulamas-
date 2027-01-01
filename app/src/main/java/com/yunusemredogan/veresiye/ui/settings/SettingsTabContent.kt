@@ -21,17 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -62,6 +53,7 @@ import com.yunusemredogan.veresiye.data.notification.DueNotificationHelper
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.DeviceAuthenticator
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 @Composable
@@ -184,7 +176,7 @@ fun SettingsTabContent(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Storefront,
+                                    imageVector = AppIcons.Storefront,
                                     contentDescription = stringResource(R.string.cd_business_icon),
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(22.dp),
@@ -403,7 +395,7 @@ fun SettingsTabContent(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Screenshot,
+                                    imageVector = AppIcons.Screenshot,
                                     contentDescription = stringResource(R.string.cd_screenshot_icon),
                                     tint = if (uiState.allowScreenshots) {
                                         semanticColors.warning
@@ -489,7 +481,7 @@ fun SettingsTabContent(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    imageVector = AppIcons.NotificationsActive,
                                     contentDescription = stringResource(R.string.cd_notification_icon),
                                     tint = semanticColors.warning,
                                     modifier = Modifier.size(22.dp),
@@ -624,7 +616,7 @@ fun SettingsTabContent(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Backup,
+                                    imageVector = AppIcons.Backup,
                                     contentDescription = stringResource(R.string.cd_backup_icon),
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(22.dp),
@@ -674,7 +666,7 @@ fun SettingsTabContent(
                             .testTag("settings_backup_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Backup,
+                            imageVector = AppIcons.Backup,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -695,7 +687,7 @@ fun SettingsTabContent(
                             .testTag("settings_restore_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Restore,
+                            imageVector = AppIcons.Restore,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -739,7 +731,7 @@ fun SettingsTabContent(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.TableChart,
+                                    imageVector = AppIcons.TableChart,
                                     contentDescription = stringResource(R.string.cd_csv_icon),
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(22.dp),
@@ -769,7 +761,7 @@ fun SettingsTabContent(
                             .testTag("settings_csv_export_customers_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Download,
+                            imageVector = AppIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -790,7 +782,7 @@ fun SettingsTabContent(
                             .testTag("settings_csv_export_entries_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Download,
+                            imageVector = AppIcons.Download,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -811,7 +803,7 @@ fun SettingsTabContent(
                             .testTag("settings_csv_import_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.UploadFile,
+                            imageVector = AppIcons.UploadFile,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -832,7 +824,7 @@ fun SettingsTabContent(
                             .testTag("settings_csv_template_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Description,
+                            imageVector = AppIcons.Description,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

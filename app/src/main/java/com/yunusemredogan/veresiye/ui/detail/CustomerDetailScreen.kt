@@ -32,18 +32,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircle
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CurrencyLira
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.RestoreFromTrash
-import androidx.compose.material.icons.rounded.Unarchive
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -98,6 +89,7 @@ import com.yunusemredogan.veresiye.domain.statement.StatementPeriodType
 import com.yunusemredogan.veresiye.ui.customers.CustomerFormDialog
 import com.yunusemredogan.veresiye.ui.customers.DuplicateCustomerWarningDialog
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 import kotlin.math.abs
 
@@ -276,9 +268,9 @@ fun CustomerDetailScreen(
                         ) {
                             Icon(
                                 imageVector = if (customer.isArchived) {
-                                    Icons.Rounded.Unarchive
+                                    AppIcons.Unarchive
                                 } else {
-                                    Icons.Rounded.Archive
+                                    AppIcons.Archive
                                 },
                                 contentDescription = stringResource(
                                     if (customer.isArchived) {
@@ -555,7 +547,7 @@ private fun CustomerDetailContent(
                                 .testTag("banner_unarchive_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Unarchive,
+                                imageVector = AppIcons.Unarchive,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -612,7 +604,7 @@ private fun CustomerDetailContent(
                                 .testTag("add_payment_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Payments,
+                                imageVector = AppIcons.Payments,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -639,7 +631,7 @@ private fun CustomerDetailContent(
                                 .testTag("add_refund_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CurrencyLira,
+                                imageVector = AppIcons.CurrencyLira,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -664,7 +656,7 @@ private fun CustomerDetailContent(
                     .testTag("detail_open_statement_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PictureAsPdf,
+                    imageVector = AppIcons.PictureAsPdf,
                     contentDescription = stringResource(R.string.cd_statement_icon),
                     modifier = Modifier.size(20.dp),
                 )
@@ -776,7 +768,7 @@ private fun CompanyInfoCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Business,
+                    imageVector = AppIcons.Business,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
@@ -835,7 +827,7 @@ private fun CustomerGroupRowCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Label,
+                imageVector = AppIcons.Label,
                 contentDescription = stringResource(R.string.cd_change_customer_group),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -1378,7 +1370,7 @@ private fun LedgerEntryCard(
                             .testTag("entry_reverse_button_${entry.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Undo,
+                            imageVector = AppIcons.Undo,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1429,7 +1421,7 @@ private fun CustomerNotFoundContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = Icons.Rounded.RestoreFromTrash,
+            imageVector = AppIcons.RestoreFromTrash,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(48.dp),

@@ -15,9 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -219,7 +218,7 @@ fun StatementExportDialog(
                             .testTag("statement_print_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Print,
+                            imageVector = AppIcons.Print,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -401,7 +400,7 @@ private fun StatementDateRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.CalendarMonth,
+                imageVector = AppIcons.CalendarMonth,
                 contentDescription = stringResource(R.string.cd_calendar_icon),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),

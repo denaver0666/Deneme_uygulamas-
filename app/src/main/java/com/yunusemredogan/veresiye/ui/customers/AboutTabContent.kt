@@ -16,12 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MailOutline
-import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -40,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.yunusemredogan.veresiye.BuildConfig
 import com.yunusemredogan.veresiye.R
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 /**
@@ -90,7 +87,7 @@ fun AboutTabContent(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Book,
+                                imageVector = AppIcons.Book,
                                 contentDescription = stringResource(R.string.cd_ledger_icon),
                                 tint = semanticColors.onHeader,
                                 modifier = Modifier.size(28.dp),
@@ -124,7 +121,7 @@ fun AboutTabContent(
 
         item(key = "about_summary") {
             AboutInfoCard(
-                icon = Icons.Rounded.Book,
+                icon = AppIcons.Book,
                 title = stringResource(R.string.about_summary_title),
                 description = stringResource(R.string.about_summary_desc),
             )
@@ -144,13 +141,13 @@ fun AboutTabContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AboutLegalNavigationButton(
-                    icon = Icons.Rounded.PrivacyTip,
+                    icon = AppIcons.PrivacyTip,
                     label = stringResource(R.string.about_privacy_policy_button),
                     testTag = "about_privacy_policy_button",
                     onClick = onOpenPrivacyPolicy,
                 )
                 AboutLegalNavigationButton(
-                    icon = Icons.Rounded.Gavel,
+                    icon = AppIcons.Gavel,
                     label = stringResource(R.string.about_terms_of_use_button),
                     testTag = "about_terms_of_use_button",
                     onClick = onOpenTermsOfUse,
@@ -194,7 +191,7 @@ fun AboutTabContent(
 
         item(key = "about_licenses") {
             AboutInfoCard(
-                icon = Icons.Rounded.Description,
+                icon = AppIcons.Description,
                 title = stringResource(R.string.about_licenses_title),
                 description = stringResource(R.string.about_licenses_desc),
             )

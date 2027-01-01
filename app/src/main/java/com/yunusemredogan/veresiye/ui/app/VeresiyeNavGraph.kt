@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -18,6 +19,7 @@ import androidx.navigation.navArgument
 import com.yunusemredogan.veresiye.domain.repository.LedgerRepository
 import com.yunusemredogan.veresiye.ui.backup.BackupRestoreUiState
 import com.yunusemredogan.veresiye.ui.csv.CsvTransferUiState
+import com.yunusemredogan.veresiye.ui.customers.AboutScreen
 import com.yunusemredogan.veresiye.ui.customers.CustomerListScreen
 import com.yunusemredogan.veresiye.ui.customers.CustomerListViewModel
 import com.yunusemredogan.veresiye.ui.detail.CustomerDetailScreen
@@ -27,6 +29,7 @@ import com.yunusemredogan.veresiye.ui.legal.LegalDocumentType
 import com.yunusemredogan.veresiye.ui.lock.AppLockAndSettingsUiState
 import com.yunusemredogan.veresiye.ui.lock.AppLockScreen
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
+import com.yunusemredogan.veresiye.ui.settings.SettingsScreen
 import com.yunusemredogan.veresiye.ui.summary.OverdueCustomersScreen
 import com.yunusemredogan.veresiye.ui.summary.OverdueCustomersViewModel
 
@@ -34,6 +37,8 @@ const val ROUTE_CUSTOMER_LIST = "customer_list"
 const val ROUTE_OVERDUE_LIST = "overdue_list"
 const val ARG_CUSTOMER_ID = "customerId"
 const val ROUTE_CUSTOMER_DETAIL = "customer_detail/{$ARG_CUSTOMER_ID}"
+const val ROUTE_SETTINGS = "settings"
+const val ROUTE_ABOUT = "about"
 const val ROUTE_PRIVACY_POLICY = "privacy_policy"
 const val ROUTE_TERMS_OF_USE = "terms_of_use"
 
@@ -108,17 +113,19 @@ fun VeresiyeNavGraph(
         navController = navController,
         startDestination = ROUTE_CUSTOMER_LIST,
     ) {
-        composable(route = ROUTE_CUSTOMER_LIST) {
+        composable(route = ROUTE_CUSTOMER_LIST) { backStackEntry ->
             val viewModel: CustomerListViewModel = viewModel(
                 factory = CustomerListViewModel.provideFactory(repository),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val lifecycleState by backStackEntry.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
 
             CustomerListScreen(
                 uiState = uiState,
                 settingsUiState = settingsUiState,
                 backupUiState = backupUiState,
                 csvUiState = csvUiState,
+                isActiveRoute = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
                 onTabSelected = viewModel::onTabSelected,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onClearSearch = viewModel::onClearSearch,
@@ -161,6 +168,44 @@ fun VeresiyeNavGraph(
                         launchSingleTop = true
                     }
                 },
+                onStartBackup = onStartBackup,
+                onDismissBackupReminder = viewModel::dismissBackupReminder,
+                onSnackbarShown = viewModel::clearSnackbarMessage,
+                onSettingsMessageShown = onSettingsMessageShown,
+                onBackupMessageShown = onBackupMessageShown,
+                onCsvMessageShown = onCsvMessageShown,
+                onOpenSettings = {
+                    navController.navigate(ROUTE_SETTINGS) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenAbout = {
+                    navController.navigate(ROUTE_ABOUT) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenPrivacyPolicy = {
+                    navController.navigate(ROUTE_PRIVACY_POLICY) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenTermsOfUse = {
+                    navController.navigate(ROUTE_TERMS_OF_USE) {
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+
+        composable(route = ROUTE_SETTINGS) { backStackEntry ->
+            val lifecycleState by backStackEntry.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+
+            SettingsScreen(
+                uiState = settingsUiState,
+                backupUiState = backupUiState,
+                csvUiState = csvUiState,
+                isActiveRoute = lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+                onNavigateBack = { navController.popBackStack() },
                 onRequestAppLockToggle = onRequestAppLockToggle,
                 onRequestAllowScreenshotsToggle = onRequestAllowScreenshotsToggle,
                 onDueNotificationsToggle = onDueNotificationsToggle,
@@ -172,11 +217,15 @@ fun VeresiyeNavGraph(
                 onExportEntriesCsv = onExportEntriesCsv,
                 onStartCsvImport = onStartCsvImport,
                 onDownloadCsvTemplate = onDownloadCsvTemplate,
-                onDismissBackupReminder = viewModel::dismissBackupReminder,
-                onSnackbarShown = viewModel::clearSnackbarMessage,
                 onSettingsMessageShown = onSettingsMessageShown,
                 onBackupMessageShown = onBackupMessageShown,
                 onCsvMessageShown = onCsvMessageShown,
+            )
+        }
+
+        composable(route = ROUTE_ABOUT) {
+            AboutScreen(
+                onNavigateBack = { navController.popBackStack() },
                 onOpenPrivacyPolicy = {
                     navController.navigate(ROUTE_PRIVACY_POLICY) {
                         launchSingleTop = true

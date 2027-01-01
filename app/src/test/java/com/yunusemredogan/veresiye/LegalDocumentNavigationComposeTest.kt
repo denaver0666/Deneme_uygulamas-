@@ -77,8 +77,10 @@ class LegalDocumentNavigationComposeTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Hakkında sekmesine geç ve tıklanmayan iletişim satırını doğrula
-        composeRule.onNodeWithTag("nav_item_about").performClick()
+        // 1. Üst menüden Hakkında sayfasına geç ve tıklanmayan iletişim satırını doğrula
+        composeRule.onNodeWithTag("main_menu_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_item_about").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("about_tab_content").assertIsDisplayed()
 
@@ -156,10 +158,33 @@ class LegalDocumentNavigationComposeTest {
             .assertTextContains("Son güncelleme", substring = true)
             .assertTextContains(BuildConfig.VERSION_NAME, substring = true)
 
-        // Geri düğmesi önceki ekrana (Hakkında sekmesine) dönmeli
+        // Geri düğmesi önceki ekrana (Hakkında sayfasına) dönmeli
         composeRule.onNodeWithTag("legal_back_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("about_tab_content").assertIsDisplayed()
+
+        // 4. Hakkında'dan ana ekrana dön ve yan menüden doğrudan Gizlilik & Kullanım Koşulları açılışını doğrula
+        composeRule.onNodeWithTag("about_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("customer_list_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("main_menu_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_item_privacy_policy").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("privacy_policy_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("legal_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("customer_list_screen").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("main_menu_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_item_terms_of_use").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("terms_of_use_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("legal_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("customer_list_screen").assertIsDisplayed()
     }
 
     private class EmptyFakeLedgerRepository : LedgerRepository {

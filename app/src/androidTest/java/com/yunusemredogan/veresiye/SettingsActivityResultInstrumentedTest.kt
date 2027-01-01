@@ -85,13 +85,19 @@ class SettingsActivityResultInstrumentedTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             composeRule.waitUntil(timeoutMillis = 20_000L) {
-                composeRule.onAllNodesWithTag("nav_item_settings")
+                composeRule.onAllNodesWithTag("main_menu_button")
                     .fetchSemanticsNodes()
                     .isNotEmpty()
             }
 
-            // Ayarlar sekmesine geç
-            composeRule.onNodeWithTag("nav_item_settings").performClick()
+            // Yan menüden Ayarlar ekranına geç
+            composeRule.onNodeWithTag("main_menu_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag("drawer_item_settings")
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            composeRule.onNodeWithTag("drawer_item_settings").performClick()
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 composeRule.onAllNodesWithTag("settings_tab_content")
                     .fetchSemanticsNodes()

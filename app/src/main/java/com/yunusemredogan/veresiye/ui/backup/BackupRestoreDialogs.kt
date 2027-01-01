@@ -15,8 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +48,7 @@ import com.yunusemredogan.veresiye.R
 import com.yunusemredogan.veresiye.domain.backup.BackupReminderPolicy
 import com.yunusemredogan.veresiye.domain.logic.BalanceCalculator
 import com.yunusemredogan.veresiye.ui.lock.LocalAppLocked
+import com.yunusemredogan.veresiye.ui.theme.AppIcons
 import com.yunusemredogan.veresiye.ui.theme.VeresiyeTheme
 
 /**
@@ -303,9 +302,9 @@ private fun BackupPasswordDialog(
                         ) {
                             Icon(
                                 imageVector = if (passwordVisible) {
-                                    Icons.Rounded.VisibilityOff
+                                    AppIcons.VisibilityOff
                                 } else {
-                                    Icons.Rounded.Visibility
+                                    AppIcons.Visibility
                                 },
                                 contentDescription = stringResource(R.string.cd_password_visibility),
                             )
@@ -435,9 +434,9 @@ private fun RestorePasswordDialog(
                         ) {
                             Icon(
                                 imageVector = if (passwordVisible) {
-                                    Icons.Rounded.VisibilityOff
+                                    AppIcons.VisibilityOff
                                 } else {
-                                    Icons.Rounded.Visibility
+                                    AppIcons.Visibility
                                 },
                                 contentDescription = stringResource(R.string.cd_password_visibility),
                             )
