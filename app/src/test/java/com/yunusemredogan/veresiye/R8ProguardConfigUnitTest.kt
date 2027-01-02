@@ -1,0 +1,84 @@
+package com.yunusemredogan.veresiye
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Üretim R8 / ProGuard kurallarının (`app/proguard-rules.pro`) yalnızca gerekli ve dar
+ * kuralları içerdiğini, geniş paket koruma veya test kuralı sızmadığını doğrulayan birim testi.
+ */
+class R8ProguardConfigUnitTest {
+
+    private fun readActiveProductionRules(): List<String> {
+        val proguardFile = listOf(File("proguard-rules.pro"), File("app/proguard-rules.pro"))
+            .firstOrNull { it.isFile }
+            ?: error("app/proguard-rules.pro bulunamadı")
+
+        return proguardFile.readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+    }
+
+    @Test
+    fun `production proguard rules enable conservative dontoptimize and readable stacktraces`() {
+        val activeRules = readActiveProductionRules()
+        val joined = activeRules.joinToString("\n")
+
+        assertTrue(
+            "1.2.3 temkinli ilk R8 geçişi için -dontoptimize tanımlı olmalıdır",
+            activeRules.any { it == "-dontoptimize" },
+        )
+        assertTrue(
+            "Play Console yığın izi çözümü için SourceFile,LineNumberTable korunmalıdır",
+            joined.contains("-keepattributes SourceFile,LineNumberTable"),
+        )
+        assertTrue(
+            "Kaynak dosya adlarını gizlemek için -renamesourcefileattribute SourceFile tanımlı olmalıdır",
+            joined.contains("-renamesourcefileattribute SourceFile"),
+        )
+    }
+
+    @Test
+    fun `production proguard rules keep DueDebtCheckWorker Room DB and all persisted enums`() {
+        val joined = readActiveProductionRules().joinToString("\n")
+
+        val requiredTargets = listOf(
+            "com.yunusemredogan.veresiye.data.notification.DueDebtCheckWorker",
+            "com.yunusemredogan.veresiye.data.local.VeresiyeDatabase",
+            "com.yunusemredogan.veresiye.data.local.VeresiyeDatabase_Impl",
+            "-keep enum com.yunusemredogan.veresiye.domain.model.LedgerEntryType",
+            "-keep enum com.yunusemredogan.veresiye.domain.model.AccountType",
+            "-keep enum com.yunusemredogan.veresiye.domain.model.PaymentMethod",
+            "-keep enum com.yunusemredogan.veresiye.domain.csv.CsvExportType",
+            "-keep enum com.yunusemredogan.veresiye.domain.model.DatabaseErrorCode",
+        )
+
+        for (target in requiredTargets) {
+            assertTrue(
+                "app/proguard-rules.pro içinde '$target' kuralı bulunmalıdır",
+                joined.contains(target),
+            )
+        }
+    }
+
+    @Test
+    fun `production proguard rules avoid broad package keep wildcards and test rules`() {
+        val activeRules = readActiveProductionRules()
+        val joined = activeRules.joinToString("\n")
+
+        assertFalse(
+            "Geniş paket koruma kuralı (com.yunusemredogan.**) R8 küçültmesini bozar, yasaktır",
+            joined.contains("com.yunusemredogan.**"),
+        )
+        assertFalse(
+            "Geniş alt paket koruma kuralı (com.yunusemredogan.veresiye.**) yasaktır",
+            joined.contains("com.yunusemredogan.veresiye.**"),
+        )
+        assertFalse(
+            "Test sınıfları üretim proguard-rules.pro dosyasına sızmamalıdır",
+            joined.contains("InstrumentedTest") || joined.contains("org.junit"),
+        )
+    }
+}

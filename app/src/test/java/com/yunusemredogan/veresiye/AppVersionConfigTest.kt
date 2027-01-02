@@ -14,7 +14,7 @@ import java.util.Properties
 class AppVersionConfigTest {
 
     @Test
-    fun `version properties defines 1_2_2 and matches BuildConfig`() {
+    fun `version properties defines 1_2_3 and matches BuildConfig`() {
         val versionFile = listOf(File("../version.properties"), File("version.properties"))
             .firstOrNull { it.isFile }
             ?: error("version.properties bulunamadı")
@@ -22,9 +22,9 @@ class AppVersionConfigTest {
         val props = Properties().apply { versionFile.inputStream().use(::load) }
         val versionName = props.getProperty("VERSION_NAME")?.trim().orEmpty()
 
-        assertEquals("1.2.2", versionName)
+        assertEquals("1.2.3", versionName)
         assertEquals(versionName, BuildConfig.VERSION_NAME)
-        assertEquals(10202, BuildConfig.VERSION_CODE)
+        assertEquals(10203, BuildConfig.VERSION_CODE)
         assertEquals(computeVersionCode(versionName), BuildConfig.VERSION_CODE)
     }
 
@@ -37,6 +37,7 @@ class AppVersionConfigTest {
         val v120 = computeVersionCode("1.2.0")
         val v121 = computeVersionCode("1.2.1")
         val v122 = computeVersionCode("1.2.2")
+        val v123 = computeVersionCode("1.2.3")
         val v200 = computeVersionCode("2.0.0")
 
         assertEquals(10000, v100)
@@ -46,6 +47,7 @@ class AppVersionConfigTest {
         assertEquals(10200, v120)
         assertEquals(10201, v121)
         assertEquals(10202, v122)
+        assertEquals(10203, v123)
         assertEquals(20000, v200)
 
         assertTrue(v101 > v100)
@@ -54,7 +56,8 @@ class AppVersionConfigTest {
         assertTrue(v120 > v110)
         assertTrue(v121 > v120)
         assertTrue(v122 > v121)
-        assertTrue(v200 > v122)
+        assertTrue(v123 > v122)
+        assertTrue(v200 > v123)
     }
 
     @Test
