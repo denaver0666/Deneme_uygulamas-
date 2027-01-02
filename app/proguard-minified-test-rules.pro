@@ -29,3 +29,19 @@
 #    budanmasını önler. Room/WorkManager/DataStore consumer kuralları maskelenmez.
 -keep class androidx.work.Configuration { *; }
 -keep class androidx.work.Configuration$Builder { *; }
+
+# 5) WorkManager Test (work-testing-2.10.0) iç yardımcı sınıf/metotları:
+#    - SynchronousExecutor: InstantWorkTaskExecutor.<init> (TestListenableWorkerBuilder)
+#      tarafından doğrudan örneklendiği için tamamen budanması önlenir.
+#    - WorkManagerImpl (closeDatabase, setDelegate) ve WorkSpecDao
+#      (setNextScheduleTimeOverride): yalnızca work-testing (WorkManagerTestInitHelper,
+#      TestScheduler) tarafından çağrılan budanmış 3 test yardımcı metodunu korur;
+#      sınıfların geri kalanı ve androidx.work.impl.background.* karartılmaya devam eder.
+-keep class androidx.work.impl.utils.SynchronousExecutor { *; }
+-keepclassmembers class androidx.work.impl.WorkManagerImpl {
+    public void closeDatabase();
+    public static void setDelegate(androidx.work.impl.WorkManagerImpl);
+}
+-keepclassmembers class androidx.work.impl.model.WorkSpecDao {
+    public abstract void setNextScheduleTimeOverride(java.lang.String, long);
+}

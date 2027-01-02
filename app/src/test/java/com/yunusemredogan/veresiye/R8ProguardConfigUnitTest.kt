@@ -85,6 +85,12 @@ class R8ProguardConfigUnitTest {
             joined.contains("kotlinx.coroutines.**"),
         )
         assertFalse(
+            "Üretim proguard-rules.pro içinde work-testing kuralları (SynchronousExecutor / WorkManagerImpl / WorkSpecDao) olmamalıdır",
+            joined.contains("SynchronousExecutor") ||
+                joined.contains("androidx.work.impl.WorkManagerImpl") ||
+                joined.contains("androidx.work.impl.model.WorkSpecDao"),
+        )
+        assertFalse(
             "Test sınıfları üretim proguard-rules.pro dosyasına sızmamalıdır",
             joined.contains("InstrumentedTest") || joined.contains("org.junit"),
         )
@@ -111,13 +117,30 @@ class R8ProguardConfigUnitTest {
             "coroutines-test / work-testing için kotlinx.coroutines.** koruma kuralı tanımlı olmalıdır",
             joined.contains("-keep class kotlinx.coroutines.** { *; }"),
         )
+        assertTrue(
+            "TestListenableWorkerBuilder (InstantWorkTaskExecutor) için SynchronousExecutor korunmalıdır",
+            joined.contains("-keep class androidx.work.impl.utils.SynchronousExecutor { *; }"),
+        )
+        assertTrue(
+            "work-testing için WorkManagerImpl test yardımcı metotları (closeDatabase, setDelegate) korunmalıdır",
+            joined.contains("-keepclassmembers class androidx.work.impl.WorkManagerImpl") &&
+                joined.contains("public void closeDatabase();") &&
+                joined.contains("public static void setDelegate(androidx.work.impl.WorkManagerImpl);"),
+        )
+        assertTrue(
+            "work-testing için WorkSpecDao.setNextScheduleTimeOverride metodu korunmalıdır",
+            joined.contains("-keepclassmembers class androidx.work.impl.model.WorkSpecDao") &&
+                joined.contains("public abstract void setNextScheduleTimeOverride(java.lang.String, long);"),
+        )
         assertFalse(
             "minifiedTest kuralları uygulamanın kendi sınıflarını (com.yunusemredogan.**) korumamalıdır",
             joined.contains("com.yunusemredogan.**") || joined.contains("com.yunusemredogan.veresiye.**"),
         )
         assertFalse(
-            "Geniş androidx.** koruma kuralı Room/WorkManager/DataStore kurallarını maskeleyeceği için yasaktır",
-            joined.contains("androidx.**"),
+            "Geniş androidx.** / androidx.room.* / androidx.work.impl.background.* kuralları üretim davranışını maskeleyeceği için yasaktır",
+            joined.contains("androidx.**") ||
+                joined.contains("androidx.room.") ||
+                joined.contains("androidx.work.impl.background."),
         )
     }
 }
