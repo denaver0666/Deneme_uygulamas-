@@ -87,6 +87,7 @@ android {
       initWith(getByName("release"))
       signingConfig = signingConfigs.getByName("debugConfig")
       matchingFallbacks += listOf("release")
+      proguardFiles("proguard-minified-test-rules.pro")
       testProguardFiles("proguard-test-rules.pro")
     }
   }

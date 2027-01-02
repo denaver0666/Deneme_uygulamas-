@@ -161,7 +161,8 @@ class R8ReleaseSmokeInstrumentedTest {
                 nowMillis = baseDate + 1_000L,
             )
             assertTrue("Müşteri eklenmelidir: $customerResult", customerResult is CustomerMutationResult.Success)
-            val customerId = (customerResult as CustomerMutationResult.Success).customerId
+            val insertedCustomer = repo.observeCustomersWithBalance(includeArchived = true).first().single().customer
+            val customerId = insertedCustomer.id
 
             assertTrue(
                 repo.addDebt(
@@ -184,8 +185,9 @@ class R8ReleaseSmokeInstrumentedTest {
                 ) is EntryMutationResult.Success,
             )
 
-            assertEquals(100_000L, repo.getCustomerBalanceKurus(customerId))
-            val savedCustomer = repo.observeCustomersWithBalance(includeArchived = true).first().single().customer
+            val savedWithBalance = repo.observeCustomersWithBalance(includeArchived = true).first().single()
+            assertEquals(100_000L, savedWithBalance.balanceKurus)
+            val savedCustomer = savedWithBalance.customer
             assertEquals(AccountType.COMPANY, savedCustomer.accountType)
             assertEquals(groupId, savedCustomer.groupId)
 
@@ -234,6 +236,8 @@ class R8ReleaseSmokeInstrumentedTest {
                 periodType = StatementPeriodType.ALL,
                 generatedAtUtcMidnightMillis = baseDate,
                 businessName = "Test Esnaf",
+                customStartUtcMidnightMillis = null,
+                customEndUtcMidnightMillis = null,
             )
             val pdfFile = StatementCacheCleaner.createFreshTempPdfFile(
                 context = context,

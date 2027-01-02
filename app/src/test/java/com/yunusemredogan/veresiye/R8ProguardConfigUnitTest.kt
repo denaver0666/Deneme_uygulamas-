@@ -77,8 +77,47 @@ class R8ProguardConfigUnitTest {
             joined.contains("com.yunusemredogan.veresiye.**"),
         )
         assertFalse(
+            "Üretim proguard-rules.pro içinde kotlin.** koruma kuralı olmamalıdır",
+            joined.contains("kotlin.**"),
+        )
+        assertFalse(
+            "Üretim proguard-rules.pro içinde kotlinx.coroutines.** koruma kuralı olmamalıdır",
+            joined.contains("kotlinx.coroutines.**"),
+        )
+        assertFalse(
             "Test sınıfları üretim proguard-rules.pro dosyasına sızmamalıdır",
             joined.contains("InstrumentedTest") || joined.contains("org.junit"),
+        )
+    }
+
+    @Test
+    fun `minifiedTest runner proguard rules file exists and keeps only test runner libraries`() {
+        val runnerFile = listOf(
+            File("proguard-minified-test-rules.pro"),
+            File("app/proguard-minified-test-rules.pro"),
+        ).firstOrNull { it.isFile }
+            ?: error("app/proguard-minified-test-rules.pro bulunamadı")
+
+        val activeRules = runnerFile.readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+        val joined = activeRules.joinToString("\n")
+
+        assertTrue(
+            "AndroidJUnitRunner için kotlin.** koruma kuralı tanımlı olmalıdır",
+            joined.contains("-keep class kotlin.** { *; }"),
+        )
+        assertTrue(
+            "coroutines-test / work-testing için kotlinx.coroutines.** koruma kuralı tanımlı olmalıdır",
+            joined.contains("-keep class kotlinx.coroutines.** { *; }"),
+        )
+        assertFalse(
+            "minifiedTest kuralları uygulamanın kendi sınıflarını (com.yunusemredogan.**) korumamalıdır",
+            joined.contains("com.yunusemredogan.**") || joined.contains("com.yunusemredogan.veresiye.**"),
+        )
+        assertFalse(
+            "Geniş androidx.** koruma kuralı Room/WorkManager/DataStore kurallarını maskeleyeceği için yasaktır",
+            joined.contains("androidx.**"),
         )
     }
 }
